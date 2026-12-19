@@ -9,6 +9,7 @@ import {
   useAuthSession,
 } from '../features/auth/web';
 import activityWebRoutes from './bindings/activity.web';
+import settingsWebRoutes from './bindings/settings.web';
 import usersWebRoutes from './bindings/users.web';
 import { canEnter } from './navigation';
 import DashboardPage from './pages/DashboardPage.vue';
@@ -54,6 +55,7 @@ export const appRoutes = [
     meta: { requiresAuth: true, requiresAccess: rolesAccess('view'), nav: { label: 'Roles' } },
   },
   ...activityWebRoutes,
+  ...settingsWebRoutes,
   {
     path: '/security',
     name: 'security',

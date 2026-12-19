@@ -27,6 +27,8 @@ describe('application permissions', () => {
       'roles.delete',
       'roles.edit',
       'roles.view',
+      'settings.edit',
+      'settings.view',
       'users.create',
       'users.delete',
       'users.edit',
@@ -41,6 +43,6 @@ describe('application permissions', () => {
            WHERE r.slug = 'admin'`,
         )
         .get(),
-    ).toEqual({ count: 10 });
+    ).toEqual({ count: 12 });
   });
 });

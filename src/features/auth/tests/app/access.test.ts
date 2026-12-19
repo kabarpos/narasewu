@@ -268,7 +268,16 @@ describe('auth access capability', () => {
     seed();
     syncDeclaredPermissions();
     const database = getDatabase();
-    expect(database.prepare("SELECT id FROM permissions WHERE slug IN ('settings.view', 'settings.edit')").all()).toEqual([]);
+    expect(
+      database
+        .prepare(
+          `SELECT 1 FROM role_permissions rp
+           JOIN roles r ON r.id = rp.role_id
+           JOIN permissions p ON p.id = rp.permission_id
+           WHERE r.slug = 'user' AND p.slug IN ('settings.view', 'settings.edit')`,
+        )
+        .get(),
+    ).toBeUndefined();
     expect(database.prepare("SELECT id FROM permissions WHERE slug = 'users.reset-password'").get()).toBeDefined();
     expect(
       database
