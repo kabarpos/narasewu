@@ -32,8 +32,8 @@ export type InspectFeatureResult =
 
 function normalizedFiles(files: string[], directory: string): string[] {
   return files
-    .filter((file) => file.startsWith(`${directory}${path.sep}`))
-    .map((file) => file.replaceAll(path.sep, '/'))
+    .map((file) => file.replaceAll('\\', '/'))
+    .filter((file) => file.startsWith(`${directory}/`))
     .sort();
 }
 

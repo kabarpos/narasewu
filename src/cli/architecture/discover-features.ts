@@ -32,7 +32,7 @@ function collectFiles(directory: string, prefix = ''): string[] {
     if (entry.name.startsWith('.')) {
       continue;
     }
-    const relativePath = path.join(prefix, entry.name);
+    const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
     const absolutePath = path.join(directory, entry.name);
     if (entry.isDirectory()) {
       files.push(...collectFiles(absolutePath, relativePath));
@@ -89,7 +89,7 @@ export function discoverFeatures(root = process.cwd()): FeatureDiscovery {
       continue;
     }
 
-    const directory = path.join('src', 'features', entry.name);
+    const directory = `src/features/${entry.name}`;
     const absoluteDirectory = path.join(featuresRoot, entry.name);
     if (!entry.isDirectory()) {
       malformed.push(malformedEntry(entry.name, directory, 'feature entry is not a directory'));
@@ -111,7 +111,7 @@ export function discoverFeatures(root = process.cwd()): FeatureDiscovery {
         directory,
         files,
         layers: ['server', 'web', 'tests'].filter((layer) =>
-          files.some((file) => file.startsWith(`${layer}${path.sep}`)),
+          files.some((file) => file.startsWith(`${layer}/`)),
         ),
         hasPublicIndex: true,
         hasContract: files.includes('contract.ts'),

@@ -84,7 +84,7 @@ const HEAVY_TESTS = [
 const fastOnly = process.env.NARA_TEST_FAST === '1';
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue({ template: { transformAssetUrls: { includeAbsolute: false } } })],
   test: {
     globals: true,
     // Keep default worker count CPU-friendly on laptops; CI keeps Vitest's default.

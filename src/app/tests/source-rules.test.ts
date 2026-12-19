@@ -20,8 +20,9 @@ function files(directory: string, include: (path: string) => boolean): string[] 
   });
 }
 
-const isTest = (path: string) => /\.test\.ts$/.test(path) || path.split('/').includes('tests');
-const shown = (path: string) => relative(ROOT, path);
+const isTest = (path: string) => /\.test\.ts$/.test(path) || path.replaceAll('\\', '/').split('/').includes('tests');
+const posix = (path: string) => path.replaceAll('\\', '/');
+const shown = (path: string) => posix(relative(ROOT, path));
 const features = () => readdirSync(FEATURES, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
 
 /** Tables each Feature's migrations create; a Feature is the only owner of its tables. */
@@ -76,7 +77,7 @@ function sqlCalls(file: string): SqlCall[] {
 }
 
 const applicationSources = () =>
-  files(SRC, (path) => /\.(ts|vue)$/.test(path) && !path.startsWith(join(SRC, 'cli') + '/') && !isTest(path));
+  files(SRC, (path) => /\.(ts|vue)$/.test(path) && !posix(path).startsWith(`${posix(join(SRC, 'cli'))}/`) && !isTest(path));
 
 describe('source rules', () => {
   it('keeps code by Feature: no application-wide technical layer directories', () => {
@@ -94,7 +95,7 @@ describe('source rules', () => {
 
   it('runs SQL only from Feature server code and the shared database engine', () => {
     const allowed = (path: string) =>
-      /\/src\/features\/[^/]+\/server\//.test(path) || path.startsWith(join(SRC, 'shared/database') + '/');
+      /\/src\/features\/[^/]+\/server\//.test(posix(path)) || posix(path).startsWith(`${posix(join(SRC, 'shared/database'))}/`);
     const outside = applicationSources()
       .filter((path) => path.endsWith('.ts') && !allowed(path))
       .flatMap((path) => sqlCalls(path).map((call) => `${shown(call.file)}:${call.line}`));
@@ -131,7 +132,11 @@ describe('source rules', () => {
 
   it('never branches on refusal message text in the browser; pages branch on code', () => {
     const browser = applicationSources().filter(
-      (path) => path.endsWith('.vue') || /\/web\//.test(path) || path.startsWith(join(SRC, 'app/pages')) || path.startsWith(join(SRC, 'app/layouts')),
+      (path) =>
+        path.endsWith('.vue') ||
+        /\/web\//.test(posix(path)) ||
+        posix(path).startsWith(posix(join(SRC, 'app/pages'))) ||
+        posix(path).startsWith(posix(join(SRC, 'app/layouts'))),
     );
     const branching = [
       /\.message\s*(?:===|!==|==|!=)/,

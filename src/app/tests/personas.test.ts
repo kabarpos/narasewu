@@ -36,7 +36,7 @@ function testFiles(directory: string): string[] {
       const skipped = entry.name === 'node_modules' || path === AUTH_FEATURE || path === join(ROOT, 'src/cli');
       return skipped ? [] : testFiles(path);
     }
-    const isTest = /\.test\.ts$/.test(entry.name) || path.split('/').includes('tests');
+    const isTest = /\.test\.ts$/.test(entry.name) || path.replaceAll('\\', '/').split('/').includes('tests');
     return isTest && /\.(ts|vue)$/.test(entry.name) ? [path] : [];
   });
 }
@@ -53,7 +53,7 @@ describe('test personas', () => {
     const offenders = ['src', 'tests']
       .flatMap((directory) => testFiles(join(ROOT, directory)))
       .filter((file) => write.test(readFileSync(file, 'utf8')))
-      .map((file) => relative(ROOT, file))
+      .map((file) => relative(ROOT, file).replaceAll('\\', '/'))
       .filter((file) => !EXEMPT.has(file));
 
     expect(offenders).toEqual([]);

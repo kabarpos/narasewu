@@ -797,10 +797,10 @@ export function runCli(argv: string[], io: CliIO = defaultIO, options: CliOption
     const root = options.cwd ?? process.cwd();
     io.stdout(`Installed feature "${name}":\n`);
     for (const file of [...result.feature.files, ...result.feature.bindings].sort()) {
-      io.stdout(`- ${path.relative(root, file)}\n`);
+      io.stdout(`- ${path.relative(root, file).replaceAll('\\', '/')}\n`);
     }
     for (const file of [...result.feature.composedRoots].sort()) {
-      io.stdout(`~ ${path.relative(root, file)}\n`);
+      io.stdout(`~ ${path.relative(root, file).replaceAll('\\', '/')}\n`);
     }
     for (const dependency of result.feature.packageDependencies) {
       io.stdout(`+ package.json dependency: ${dependency.name}@${dependency.version}\n`);

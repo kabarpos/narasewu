@@ -102,7 +102,7 @@ export function detectServerClientLeaks(
 
   for (const feature of discovery.features) {
     for (const relativeFile of feature.files.filter(
-      (file) => file.startsWith(`web${path.sep}`) && /\.(?:cts|mts|ts|tsx)$/.test(file),
+      (file) => file.startsWith('web/') && /\.(?:cts|mts|ts|tsx)$/.test(file),
     )) {
       const absoluteFile = path.resolve(root, feature.directory, relativeFile);
       let source: string;
@@ -146,7 +146,7 @@ export function detectServerClientLeaks(
         leaks.push({
           code: 'SERVER_CLIENT_LEAK',
           feature: feature.name,
-          sourceFile: path.relative(root, absoluteFile),
+          sourceFile: path.relative(root, absoluteFile).replaceAll('\\', '/'),
           importSpecifier: imported.specifier,
           reason,
           suggestion: 'Move server-only code under server/ and expose client-safe types through contract.ts.',

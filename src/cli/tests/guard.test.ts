@@ -147,7 +147,7 @@ describe('nara guard', () => {
         remainingBaselineIssueCount: 0,
       },
     });
-  });
+  }, 30_000); // Cold Git-template setup plus two guard runs can exceed the 5s default while the suite runs in parallel.
 
   it('passes integration-only changes without treating them as violations', () => {
     const repo = initRepo();

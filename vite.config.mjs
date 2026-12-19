@@ -48,7 +48,7 @@ export default defineConfig({
       exclude: [nonBackendPath, ...defaultOptions.exclude],
     }),
     tailwindcss(),
-    vue(),
+    vue({ template: { transformAssetUrls: { includeAbsolute: false } } }),
   ],
   root: 'resources',
   publicDir: '../public',

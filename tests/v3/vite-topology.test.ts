@@ -57,8 +57,8 @@ async function waitForVite(): Promise<void> {
 beforeAll(async () => {
   const port = await findFreePort();
   viteUrl = `http://127.0.0.1:${port}`;
-  const viteBinary = path.join(projectRoot, 'node_modules', '.bin', process.platform === 'win32' ? 'vite.cmd' : 'vite');
-  viteProcess = spawn(viteBinary, ['--host', '127.0.0.1'], {
+  const viteEntry = path.join(projectRoot, 'node_modules', 'vite', 'bin', 'vite.js');
+  viteProcess = spawn(process.execPath, [viteEntry, '--host', '127.0.0.1'], {
     cwd: projectRoot,
     env: { ...process.env, NODE_ENV: 'development', PORT: String(port) },
     stdio: ['ignore', 'pipe', 'pipe'],
