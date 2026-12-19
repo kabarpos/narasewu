@@ -18,17 +18,10 @@ updates:
       prefix: chore
       include: scope
     ignore:
-      # Types must match the Node version the application runs on (22).
-      - dependency-name: "@types/node"
-        update-types: ["version-update:semver-major"]
-      # A new TypeScript major waits for vue-tsc to support it.
+      # TypeScript 7 removed the classic compiler API (createSourceFile,
+      # SyntaxKind, preProcessFile) the architecture CLI is built on; stay
+      # on the latest 6.x until discovery migrates to the TS7 sync/ast API.
       - dependency-name: typescript
-        update-types: ["version-update:semver-major"]
-      # better-sqlite3 13 runs node-gyp on Windows under npm ci even with a
-      # prebuilt binary (WiseLibs/better-sqlite3#1516); stay on 12 until fixed.
-      - dependency-name: better-sqlite3
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@types/better-sqlite3"
         update-types: ["version-update:semver-major"]
     groups:
       npm:
