@@ -9,6 +9,7 @@ const route = useRoute();
 onUnmounted(startLiveUpdates(useRouter()));
 
 function initializeTheme(): void {
+  if (typeof window === 'undefined') return;
   let savedTheme: string | null = null;
   try {
     savedTheme = window.localStorage.getItem('nara-theme');
@@ -23,6 +24,7 @@ initializeTheme();
 
 /** Public site settings brand the shell for first-time visitors (no saved theme): default theme mode, title, favicon. */
 async function applySiteSettings(): Promise<void> {
+  if (typeof window === 'undefined') return;
   try {
     const settings = (await createSettingsClient().getPublic()).data.settings;
     let savedTheme: string | null = null;

@@ -25,6 +25,7 @@
     "test:integration": "vitest run --project node --project browser src/cli/evolution/transition.test.ts src/cli/tests/diff.test.ts src/cli/tests/guard.test.ts tests/v3/frontend-build.test.ts tests/v3/vite-topology.test.ts src/features/users/tests/app/browser.test.ts",
     "test:heavy": "vitest run --project heavy",
     "test:production-serving": "vitest run --config vitest.integration.config.mjs tests/integration/production-serving.test.ts",
+    "test:seo": "vitest run --config vitest.integration.config.mjs tests/integration/seo-audit.test.ts",
     "test:production-startup": "vitest run --config vitest.integration.config.mjs tests/integration/production-startup.test.ts",
     "test:http-stack-compat": "vitest run --config vitest.integration.config.mjs tests/integration/http-stack-compat.test.ts",
     "test:official-feature": "vitest run --config vitest.integration.config.mjs tests/integration/add-official-feature.test.ts",
@@ -43,7 +44,7 @@
     "architecture:doctor": "node --import tsx src/cli/index.ts doctor",
     "architecture:doctor:build": "node build/src/cli/index.js doctor",
     "check:fast": "node scripts/run-parallel.mjs lint check:frontend test:fast && npm run build && npm run architecture:doctor:build",
-    "check": "node scripts/run-parallel.mjs lint check:frontend test architecture:doctor"
+    "check": "node scripts/run-parallel.mjs lint check:frontend test architecture:doctor && npm run test:seo"
   },
   "author": "MasRama",
   "dependencies": {

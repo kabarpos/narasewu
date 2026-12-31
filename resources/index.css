@@ -1,6 +1,23 @@
-@import url('https://rsms.me/inter/inter.css');
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap');
 @import "tailwindcss";
+
+/* Geist variable font, self-hosted (Refero "Ui" type system: 400/500/600/700 from one variable file per subset). */
+@font-face {
+  font-family: 'Geist';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/geist-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Geist';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/geist-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
 @import "./palette.css";
 @source "../src/app";
 @source "../src/features";
@@ -8,9 +25,9 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme {
-  --font-sans: 'Inter var', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-heading: 'Plus Jakarta Sans', system-ui, sans-serif;
-  --font-body: 'Manrope', system-ui, sans-serif;
+  --font-sans: 'Geist', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-heading: 'Geist', system-ui, sans-serif;
+  --font-body: 'Geist', system-ui, sans-serif;
   --font-mono-accent: 'JetBrains Mono', monospace;
 
   --color-background: var(--background);
@@ -33,65 +50,65 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
 
-  --color-primary-50: #ecfdf5;
-  --color-primary-100: #d1fae5;
-  --color-primary-200: #a7f3d0;
-  --color-primary-300: #6ee7b7;
-  --color-primary-400: #34d399;
-  --color-primary-500: #10b981;
-  --color-primary-600: #059669;
-  --color-primary-700: #047857;
-  --color-primary-800: #065f46;
-  --color-primary-900: #064e3b;
-  --color-primary-950: #022c22;
+  --color-primary-50: #fafafa;
+  --color-primary-100: #f5f5f5;
+  --color-primary-200: #e5e5e5;
+  --color-primary-300: #d4d4d4;
+  --color-primary-400: #a3a3a3;
+  --color-primary-500: #737373;
+  --color-primary-600: #525252;
+  --color-primary-700: #404040;
+  --color-primary-800: #262626;
+  --color-primary-900: #171717;
+  --color-primary-950: #0a0a0a;
 
-  --color-secondary-50: #fffbeb;
-  --color-secondary-100: #fef3c7;
-  --color-secondary-200: #fde68a;
-  --color-secondary-300: #fcd34d;
-  --color-secondary-400: #fbbf24;
-  --color-secondary-500: #f59e0b;
-  --color-secondary-600: #d97706;
-  --color-secondary-700: #b45309;
-  --color-secondary-800: #92400e;
-  --color-secondary-900: #78350f;
-  --color-secondary-950: #451a03;
+  --color-secondary-50: #fafafa;
+  --color-secondary-100: #f5f5f5;
+  --color-secondary-200: #e5e5e5;
+  --color-secondary-300: #d4d4d4;
+  --color-secondary-400: #a3a3a3;
+  --color-secondary-500: #737373;
+  --color-secondary-600: #525252;
+  --color-secondary-700: #404040;
+  --color-secondary-800: #262626;
+  --color-secondary-900: #171717;
+  --color-secondary-950: #0a0a0a;
 
-  --color-accent-50: #faf5ff;
-  --color-accent-100: #f3e8ff;
-  --color-accent-200: #e9d5ff;
-  --color-accent-300: #d8b4fe;
-  --color-accent-400: #c084fc;
-  --color-accent-500: #a855f7;
-  --color-accent-600: #9333ea;
-  --color-accent-700: #7c3aed;
-  --color-accent-800: #6b21a8;
-  --color-accent-900: #581c87;
-  --color-accent-950: #3b0764;
+  --color-accent-50: #fafafa;
+  --color-accent-100: #f5f5f5;
+  --color-accent-200: #e5e5e5;
+  --color-accent-300: #d4d4d4;
+  --color-accent-400: #a3a3a3;
+  --color-accent-500: #737373;
+  --color-accent-600: #525252;
+  --color-accent-700: #404040;
+  --color-accent-800: #262626;
+  --color-accent-900: #171717;
+  --color-accent-950: #0a0a0a;
 
-  --color-info-50: #ecfeff;
-  --color-info-100: #cffafe;
-  --color-info-200: #a5f3fc;
-  --color-info-300: #67e8f9;
-  --color-info-400: #22d3ee;
-  --color-info-500: #06b6d4;
-  --color-info-600: #0891b2;
-  --color-info-700: #0e7490;
-  --color-info-800: #155e75;
-  --color-info-900: #164e63;
-  --color-info-950: #083344;
+  --color-info-50: #fafafa;
+  --color-info-100: #f5f5f5;
+  --color-info-200: #e5e5e5;
+  --color-info-300: #d4d4d4;
+  --color-info-400: #a3a3a3;
+  --color-info-500: #737373;
+  --color-info-600: #525252;
+  --color-info-700: #404040;
+  --color-info-800: #262626;
+  --color-info-900: #171717;
+  --color-info-950: #0a0a0a;
 
-  --color-warning-50: #fff7ed;
-  --color-warning-100: #ffedd5;
-  --color-warning-200: #fed7aa;
-  --color-warning-300: #fdba74;
-  --color-warning-400: #fb923c;
-  --color-warning-500: #f97316;
-  --color-warning-600: #ea580c;
-  --color-warning-700: #c2410c;
-  --color-warning-800: #9a3412;
-  --color-warning-900: #7c2d12;
-  --color-warning-950: #431407;
+  --color-warning-50: #fafafa;
+  --color-warning-100: #f5f5f5;
+  --color-warning-200: #e5e5e5;
+  --color-warning-300: #d4d4d4;
+  --color-warning-400: #a3a3a3;
+  --color-warning-500: #737373;
+  --color-warning-600: #525252;
+  --color-warning-700: #404040;
+  --color-warning-800: #262626;
+  --color-warning-900: #171717;
+  --color-warning-950: #0a0a0a;
 
   --color-danger-50: #fef2f2;
   --color-danger-100: #fee2e2;
@@ -99,28 +116,28 @@
   --color-danger-300: #fca5a5;
   --color-danger-400: #f87171;
   --color-danger-500: #ef4444;
-  --color-danger-600: #dc2626;
-  --color-danger-700: #b91c1c;
+  --color-danger-600: #e7000b;
+  --color-danger-700: #be0009;
   --color-danger-800: #991b1b;
   --color-danger-900: #7f1d1d;
   --color-danger-950: #450a0a;
 
-  --color-surface-light: #f8f8f8;
+  --color-surface-light: #f5f5f5;
   --color-surface-dark: #0a0a0a;
-  --color-surface-card-light: #f1f5f9;
-  --color-surface-card-dark: #0f0f0f;
+  --color-surface-card-light: #ffffff;
+  --color-surface-card-dark: #171717;
 
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
 
-  --shadow-soft: 0 2px 15px -3px rgba(0, 0, 0, 0.07), 0 10px 20px -2px rgba(0, 0, 0, 0.04);
+  --shadow-soft: 0 1px 2px rgba(10, 10, 10, 0.04), 0 4px 16px -4px rgba(10, 10, 10, 0.08);
 }
 
 
 @layer base {
   html {
-    font-family: 'Manrope', system-ui, sans-serif;
+    font-family: 'Geist', system-ui, sans-serif;
   }
 
   body::-webkit-scrollbar {
@@ -132,7 +149,7 @@
   }
 
   body::-webkit-scrollbar-thumb {
-    background-color: var(--nara-accent);
+    background-color: var(--nara-line-strong);
     border-radius: 3px;
   }
 }
@@ -140,34 +157,10 @@
 /* Shared shell for authenticated app pages: same width, rhythm, and backdrop everywhere. */
 @layer components {
   .nara-page { position: relative; isolation: isolate; overflow: hidden; padding: 36px 20px 96px; }
-  .nara-page::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -2;
-    background-image: linear-gradient(var(--nara-grid) 1px, transparent 1px), linear-gradient(90deg, var(--nara-grid) 1px, transparent 1px);
-    background-size: 56px 56px;
-    background-position: 50% -1px;
-    mask-image: radial-gradient(ellipse 70% 50% at 50% 0%, #000 30%, transparent 78%);
-    -webkit-mask-image: radial-gradient(ellipse 70% 50% at 50% 0%, #000 30%, transparent 78%);
-    pointer-events: none;
-  }
-  .nara-page::after {
-    content: '';
-    position: absolute;
-    top: 300px;
-    left: 50%;
-    z-index: -1;
-    width: min(1100px, 120%);
-    height: 560px;
-    transform: translateX(-50%);
-    background: radial-gradient(closest-side, color-mix(in srgb, var(--nara-accent) 18%, transparent), transparent);
-    pointer-events: none;
-  }
   @media (min-width: 640px) { .nara-page { padding: 48px 40px 120px; } }
-  .nara-page-inner { max-width: 1100px; margin: 0 auto; }
-  .nara-page-title { font-family: var(--font-heading); font-size: clamp(2.4rem, 5.6vw, 4.4rem); font-weight: 800; line-height: 1.02; letter-spacing: -0.058em; overflow-wrap: anywhere; }
-  .nara-page-title-accent { color: var(--nara-accent-strong); }
-  .nara-page-lede { margin-top: 16px; max-width: 520px; color: var(--nara-muted); font-size: 15.5px; line-height: 1.8; }
+  .nara-page-inner { max-width: 1240px; margin: 0 auto; }
+  .nara-page-title { font-family: var(--font-heading); font-size: clamp(2.5rem, 5vw, 3.25rem); font-weight: 600; line-height: 1.08; letter-spacing: -0.045em; overflow-wrap: anywhere; }
+  .nara-page-title-accent { color: var(--nara-muted); }
+  .nara-page-lede { margin-top: 16px; max-width: 560px; color: var(--nara-muted); font-size: 16px; line-height: 1.6; }
   .nara-page-body { margin-top: 40px; }
 }

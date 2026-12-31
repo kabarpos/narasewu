@@ -51,7 +51,7 @@ function isAuthSpecifier(specifier: string): boolean {
 
 // The modules every Nara application guarantees (GUARANTEED_SHARED_MODULES
 // in the CLI, which refuses to add or evolve source reaching others).
-const GUARANTEED_SHARED_MODULES = ['config', 'database', 'realtime', 'security', 'storage'];
+const GUARANTEED_SHARED_MODULES = ['config', 'database', 'realtime', 'security', 'storage', 'ui'];
 
 function isUnguaranteedSharedSpecifier(specifier: string): boolean {
   const module = /(?:^|\/)shared\/([^/]+)/.exec(specifier)?.[1];

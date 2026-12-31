@@ -1,5 +1,8 @@
-import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import type { Context } from 'hono';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { compress } from 'hono/compress';
@@ -24,6 +27,7 @@ import {
   AUTH_ROUTE_POLICIES,
   createAuthRoutes,
   createAccessRoutes,
+  findAccountById,
   isAllowed,
   liveListener,
   passwordChangeGate,
@@ -48,7 +52,12 @@ import {
 import composeUsersServer from './bindings/users.server';
 import composeActivityServer, { createActivityRecorder } from './bindings/activity.server';
 import composeSettingsServer from './bindings/settings.server';
+import composeBlogServer from './bindings/blog.server';
 import { healthRoutes } from '../features/health';
+import { publicPageCache } from './public-cache';
+import type { PublicDataLoader, PublicRenderResult, renderPublicRoute } from './entry-server';
+import { getPostBySlug, listPosts } from '../features/blog';
+import { listPublicSettings } from '../features/settings';
 
 const frontendBuildDirectory = resolve(process.cwd(), 'build', 'client');
 const frontendIndex = join(frontendBuildDirectory, 'index.html');
@@ -110,6 +119,89 @@ const spaHandler = frontendBuildAvailable
   ? serveStatic({ root: frontendBuildDirectory, path: 'index.html' })
   : undefined;
 
+const ssrPath = join(process.cwd(), 'build', 'ssr.js');
+let ssrRenderPromise: Promise<typeof renderPublicRoute> | undefined;
+let frontendTemplateCache: string | undefined;
+let assetsCache: string[] | undefined;
+
+// Public pages are lazy client chunks; their CSS ships separately and the
+// server links it into the SSR HTML so first paint is styled, not FOUC.
+const ROUTE_CSS_PREFIX: Record<string, string> = {
+  home: 'HomePage-',
+  blog: 'BlogIndexPage-',
+  'blog-post': 'BlogPostPage-',
+  'not-found': 'NotFoundPage-',
+};
+
+const loadPublicData: PublicDataLoader = (routeName, slug) => {
+  const settings = listPublicSettings() as Record<string, unknown>;
+  if (routeName === 'blog') {
+    return { settings, posts: listPosts({ page: 1, limit: 50, status: 'published' }).posts };
+  }
+  if (routeName === 'blog-post' && slug) {
+    const post = getPostBySlug(slug);
+    return {
+      settings,
+      post: post ? { ...post, authorName: findAccountById(post.authorId)?.name ?? null } : null,
+    };
+  }
+  return { settings };
+};
+
+async function publicPageResponse(context: Context, pathname: string, url: string): Promise<Response | undefined> {
+  if (!existsSync(ssrPath)) return undefined;
+  const cached = publicPageCache.get(pathname);
+  if (cached) {
+    if (context.req.header('if-none-match') === cached.etag) {
+      return context.body(null, 304, { ETag: cached.etag });
+    }
+    return context.body(cached.body, cached.status as 200 | 404, {
+      ETag: cached.etag,
+      'Cache-Control': 'public, max-age=60',
+      'Content-Type': 'text/html; charset=utf-8',
+    });
+  }
+  let rendered: PublicRenderResult;
+  try {
+    ssrRenderPromise ??= import(/* @vite-ignore */ pathToFileURL(ssrPath).href).then((module) => module.renderPublicRoute);
+    const requestUrl = new URL(url);
+    rendered = await (await ssrRenderPromise)(`${requestUrl.pathname}${requestUrl.search}`, loadPublicData);
+  } catch (error) {
+    Logger.error('Public SSR render failed; falling back to the SPA shell', { err: error });
+    return undefined;
+  }
+  if (!rendered.ssr) return undefined;
+  frontendTemplateCache ??= readFileSync(frontendIndex, 'utf8');
+  const stateScript =
+    Object.keys(rendered.state).length > 0
+      ? `<script>window.__NARA_SSR__=${JSON.stringify(rendered.state).replace(/</g, '\\u003c')}</script>`
+      : '';
+  let body = frontendTemplateCache.replace(/<title[^>]*>[\s\S]*?<\/title>/i, '');
+  body = body.replace(/<html[^>]*\blang="[^"]*"/, () => `<html lang="${rendered.lang}"`);
+  body = body.replace('<!--app-head-->', () => `${rendered.head}\n    ${stateScript}`);
+  body = body.replace('<div id="app"></div>', () => `<div id="app" data-server-rendered="true">${rendered.html}</div>`);
+  const cssPrefix = ROUTE_CSS_PREFIX[rendered.route];
+  if (cssPrefix) {
+    assetsCache ??= readdirSync(join(frontendBuildDirectory, 'assets'));
+    const cssFile = assetsCache.find((name) => name.startsWith(cssPrefix) && name.endsWith('.css'));
+    if (cssFile) {
+      body = body.replace('</head>', () => `  <link rel="stylesheet" href="/assets/${cssFile}">\n</head>`);
+    }
+  }
+  const etag = `"${createHash('sha256').update(body).digest('hex').slice(0, 16)}"`;
+  if (rendered.status === 200) {
+    publicPageCache.set(pathname, { body, status: rendered.status, etag });
+  }
+  if (context.req.header('if-none-match') === etag) {
+    return context.body(null, 304, { ETag: etag });
+  }
+  return context.body(body, rendered.status as 200 | 404, {
+    ETag: etag,
+    'Cache-Control': rendered.status === 200 ? 'public, max-age=60' : 'no-store',
+    'Content-Type': 'text/html; charset=utf-8',
+  });
+}
+
 export const app = new Hono();
 // Feature routers declare their sensitive routes and body budgets where they
 // are mounted; the middleware below reads those declarations per request.
@@ -157,6 +249,30 @@ app.onError(handleError);
 app.use('*', requestId());
 app.use('*', requestLifecycleLog());
 app.use('*', securityHeaders({ isProduction: isProductionServer }));
+
+// App/auth surfaces stay out of indexes even when a URL is linked publicly.
+// Keep this list in sync with the requiresAuth/guestOnly routes in router.ts;
+// the server bundle cannot import the router UI graph to read them.
+const APP_ONLY_PATHS = [
+  '/dashboard',
+  '/profile',
+  '/users',
+  '/roles',
+  '/activity',
+  '/settings',
+  '/security',
+  '/manage',
+  '/change-password',
+  '/login',
+  '/register',
+];
+app.use('*', async (context, next) => {
+  const path = context.req.path;
+  if (APP_ONLY_PATHS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) {
+    context.header('X-Robots-Tag', 'noindex');
+  }
+  await next();
+});
 app.use('*', compress());
 
 // A reverse proxy makes every request arrive from the proxy's own address.
@@ -227,6 +343,102 @@ app.get('/ready', (context) => {
     : context.json({ status: 'error' }, 503);
 });
 
+const publicBaseUrl = env.APP_URL.replace(/\/+$/, '');
+
+app.get('/robots.txt', (context) => {
+  const body = [
+    'User-agent: *',
+    'Allow: /',
+    'Disallow: /api/',
+    'Disallow: /dashboard',
+    'Disallow: /profile',
+    'Disallow: /roles',
+    'Disallow: /security',
+    'Disallow: /change-password',
+    `Sitemap: ${publicBaseUrl}/sitemap.xml`,
+    '',
+  ].join('\n');
+  return context.text(body);
+});
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+app.get('/sitemap.xml', (context) => {
+  const posts = listPosts({ page: 1, limit: 1000, status: 'published' }).posts;
+  const urls = [
+    `  <url><loc>${escapeXml(`${publicBaseUrl}/`)}</loc></url>`,
+    `  <url><loc>${escapeXml(`${publicBaseUrl}/blog`)}</loc></url>`,
+    ...posts.map(
+      (post) =>
+        `  <url><loc>${escapeXml(`${publicBaseUrl}/blog/${post.slug}`)}</loc><lastmod>${new Date(post.updatedAt * 1000).toISOString()}</lastmod></url>`,
+    ),
+  ];
+  const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
+  return context.text(body, 200, { 'Content-Type': 'application/xml; charset=utf-8' });
+});
+
+app.get('/feed.xml', (context) => {
+  const settings = listPublicSettings() as Record<string, unknown>;
+  const siteName = typeof settings['site.name'] === 'string' ? settings['site.name'] : 'Nara';
+  const description = typeof settings['seo.description'] === 'string' ? settings['seo.description'] : '';
+  const language = typeof settings['site.language'] === 'string' ? settings['site.language'] : 'id';
+  const posts = listPosts({ page: 1, limit: 20, status: 'published' }).posts;
+  const items = posts
+    .map((post) => {
+      const link = `${publicBaseUrl}/blog/${post.slug}`;
+      const published = new Date((post.publishedAt ?? post.updatedAt) * 1000).toUTCString();
+      return [
+        '    <item>',
+        `      <title>${escapeXml(post.title)}</title>`,
+        `      <link>${escapeXml(link)}</link>`,
+        `      <guid isPermaLink="true">${escapeXml(link)}</guid>`,
+        `      <pubDate>${published}</pubDate>`,
+        `      <description>${escapeXml(post.excerpt)}</description>`,
+        '    </item>',
+      ].join('\n');
+    })
+    .join('\n');
+  const body = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<rss version="2.0">',
+    '  <channel>',
+    `    <title>${escapeXml(siteName)} Blog</title>`,
+    `    <link>${escapeXml(`${publicBaseUrl}/blog`)}</link>`,
+    `    <description>${escapeXml(description)}</description>`,
+    `    <language>${escapeXml(language)}</language>`,
+    items,
+    '  </channel>',
+    '</rss>',
+    '',
+  ].join('\n');
+  return context.text(body, 200, { 'Content-Type': 'application/rss+xml; charset=utf-8' });
+});
+
+app.get('/llms.txt', (context) => {
+  const settings = listPublicSettings() as Record<string, unknown>;
+  const siteName = typeof settings['site.name'] === 'string' ? settings['site.name'] : 'Nara';
+  const description = typeof settings['seo.description'] === 'string' ? settings['seo.description'] : '';
+  const posts = listPosts({ page: 1, limit: 50, status: 'published' }).posts;
+  const lines = [
+    `# ${siteName}`,
+    '',
+    `> ${description}`,
+    '',
+    '## Blog',
+    '',
+    ...posts.map((post) => `- [${post.title}](${publicBaseUrl}/blog/${post.slug}): ${post.excerpt}`),
+    '',
+  ];
+  return context.text(lines.join('\n'));
+});
+
 if (staticHandler) {
   app.use('*', async (context, next) => {
     const requested = requestPath(context);
@@ -235,6 +447,12 @@ if (staticHandler) {
       return context.notFound();
     }
     if (isReservedPath(requested.pathname)) return next();
+    // Public pages render on the server before the static shell can claim
+    // index.html; app routes answer ssr:false here and fall through to it.
+    if (context.req.method === 'GET' && !isStaticRequest(requested.pathname)) {
+      const page = await publicPageResponse(context, requested.pathname, context.req.url);
+      if (page) return page;
+    }
     context.header('Cache-Control', cacheControl(requested.pathname));
     return staticHandler(context, next);
   });
@@ -251,6 +469,7 @@ app.route('/api/roles', createAccessRoutes(activity.declare('roles', ROLES_ACTIV
 composeUsersServer(app, { activity });
 composeActivityServer(app);
 composeSettingsServer(app);
+composeBlogServer(app);
 // Live updates for signed-in browsers; Auth decides who is listening and
 // whether they meet a topic's rule, as it does for every guarded route.
 app.get(
@@ -273,6 +492,10 @@ app.get('*', async (context, next) => {
       'Production frontend build is unavailable. Run npm run build before npm start.',
       503,
     );
+  }
+  if (frontendBuildAvailable) {
+    const page = await publicPageResponse(context, requested.pathname, context.req.url);
+    if (page) return page;
   }
   context.header('Cache-Control', 'no-cache');
   return spaHandler(context, next);

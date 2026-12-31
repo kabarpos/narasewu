@@ -1,4 +1,10 @@
-import { createRouter, createWebHistory, type RouteRecordRaw, type RouterScrollBehavior } from 'vue-router';
+import {
+  createMemoryHistory,
+  createRouter,
+  createWebHistory,
+  type RouteRecordRaw,
+  type RouterScrollBehavior,
+} from 'vue-router';
 import {
   ChangePasswordPage,
   LoginPage,
@@ -10,11 +16,10 @@ import {
 } from '../features/auth/web';
 import activityWebRoutes from './bindings/activity.web';
 import settingsWebRoutes from './bindings/settings.web';
+import blogWebRoutes from './bindings/blog.web';
 import usersWebRoutes from './bindings/users.web';
-import { canEnter } from './navigation';
-import DashboardPage from './pages/DashboardPage.vue';
 import HomePage from './pages/HomePage.vue';
-import NotFoundPage from './pages/NotFoundPage.vue';
+import { canEnter } from './navigation';
 
 export const appRoutes = [
   {
@@ -37,7 +42,7 @@ export const appRoutes = [
   {
     path: '/dashboard',
     name: 'dashboard',
-    component: DashboardPage,
+    component: () => import('./pages/DashboardPage.vue'),
     meta: { requiresAuth: true, nav: { label: 'Dashboard' } },
   },
   {
@@ -56,6 +61,7 @@ export const appRoutes = [
   },
   ...activityWebRoutes,
   ...settingsWebRoutes,
+  ...blogWebRoutes,
   {
     path: '/security',
     name: 'security',
@@ -65,7 +71,7 @@ export const appRoutes = [
   {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
-    component: NotFoundPage,
+    component: () => import('./pages/NotFoundPage.vue'),
   },
 ] satisfies RouteRecordRaw[];
 
@@ -75,52 +81,62 @@ export const appScrollBehavior: RouterScrollBehavior = (to, _from, savedPosition
   return { top: 0 };
 };
 
-const router = createRouter({
-  history: createWebHistory(),
-  routes: appRoutes,
-  scrollBehavior: appScrollBehavior,
-});
-
 const authSession = useAuthSession();
 
-router.beforeEach(async (to) => {
-  try {
-    // Protected and guest-only destinations need a fresh server decision so
-    // revoked/expired sessions and permission changes take effect on the next
-    // navigation. Public pages only need the one-time bootstrap.
-    if (to.meta.requiresAuth || to.meta.guestOnly) await authSession.refresh();
-    else await authSession.load();
-  } catch {
-    // A transient server/network failure must not erase a previously valid
-    // browser session. If no authenticated state has ever been established,
-    // cancel protected navigation rather than converting uncertainty into a
-    // logout redirect.
-    if (to.meta.requiresAuth && !authSession.isAuthenticated.value) return false;
-  }
+/** One router for both runtimes: memory history on the server (SSR public routes), web history in the browser. The session guard runs only in the browser; the server renders public routes and leaves app routes to the SPA. */
+export function createAppRouter(server = false) {
+  const router = createRouter({
+    history: server ? createMemoryHistory() : createWebHistory(),
+    routes: appRoutes,
+    scrollBehavior: appScrollBehavior,
+  });
 
-  if (to.meta.requiresAuth && !authSession.isAuthenticated.value) {
-    return {
-      name: 'login',
-      query: { redirect: to.fullPath },
-    };
-  }
+  router.beforeEach(async (to) => {
+    if (server) return true;
+    try {
+      // Protected and guest-only destinations need a fresh server decision so
+      // revoked/expired sessions and permission changes take effect on the next
+      // navigation. Public pages only need the one-time bootstrap.
+      if (to.meta.requiresAuth || to.meta.guestOnly) await authSession.refresh();
+      else void authSession.load().catch(() => undefined);
+    } catch {
+      // A transient server/network failure must not erase a previously valid
+      // browser session. If no authenticated state has ever been established,
+      // cancel protected navigation rather than converting uncertainty into a
+      // logout redirect.
+      if (to.meta.requiresAuth && !authSession.isAuthenticated.value) return false;
+    }
 
-  if (
-    authSession.isAuthenticated.value &&
-    authSession.user.value?.mustChangePassword === true &&
-    to.name !== 'change-password'
-  ) {
-    return { name: 'change-password' };
-  }
-  if (!canEnter(to.meta, authSession.allows)) {
-    return { name: 'dashboard' };
-  }
+    if (to.meta.requiresAuth && !authSession.isAuthenticated.value) {
+      return {
+        name: 'login',
+        query: { redirect: to.fullPath },
+      };
+    }
 
-  if (to.meta.guestOnly && authSession.isAuthenticated.value) {
-    return { name: 'dashboard' };
-  }
+    if (
+      authSession.isAuthenticated.value &&
+      authSession.user.value?.mustChangePassword === true &&
+      to.name !== 'change-password'
+    ) {
+      return { name: 'change-password' };
+    }
+    if (!canEnter(to.meta, authSession.allows)) {
+      return { name: 'dashboard' };
+    }
 
-  return true;
-});
+    if (to.meta.guestOnly && authSession.isAuthenticated.value) {
+      return { name: 'dashboard' };
+    }
+
+    return true;
+  });
+
+  return router;
+}
+
+// On the server this module is imported by the SSR bundle: web history would
+// touch `window` at import time, so the default instance is memory-based there.
+const router = createAppRouter(typeof window === 'undefined');
 
 export default router;

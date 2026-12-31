@@ -1,10 +1,12 @@
 import { hc } from 'hono/client';
 import type {
   AdminSettingsSuccess,
+  BrandingVariant,
   PublicSettingsSuccess,
   SettingsError,
   SettingsUpdateEntry,
   SettingsUpdateResponse,
+  SettingsUploadResponse,
 } from '../contract';
 import type { createSettingsRoutes } from '..';
 import type { SettingsWebCsrf } from './host';
@@ -15,6 +17,8 @@ export interface SettingsClient {
   /** Every setting with its revision, for the settings page. */
   listAdmin(): Promise<AdminSettingsSuccess | { success: false; message: string; code: string }>;
   update(entries: SettingsUpdateEntry[]): Promise<SettingsUpdateResponse>;
+  /** Uploads one branding file (logo, favicon, OG image); the server stores it and applies it to its setting. */
+  uploadBranding(variant: BrandingVariant, file: File): Promise<SettingsUploadResponse>;
 }
 
 export interface SettingsClientOptions {
@@ -44,5 +48,11 @@ export function createSettingsClient(options: SettingsClientOptions = {}): Setti
     // hc infers only the 200 shape; guard refusals share the contract error shape.
     listAdmin: async () => (await api.admin.$get()).json() as unknown as AdminSettingsSuccess | SettingsError,
     update: async (entries) => (await api.admin.$put({ json: { entries } })).json() as Promise<SettingsUpdateResponse>,
+    uploadBranding: async (variant, file) => {
+      const form = new FormData();
+      form.append('file', file);
+      const response = await apiFetch(`${baseUrl.replace(/\/$/, '')}/admin/branding/${variant}`, { method: 'POST', body: form });
+      return response.json() as Promise<SettingsUploadResponse>;
+    },
   };
 }

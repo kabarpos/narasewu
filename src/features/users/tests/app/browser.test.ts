@@ -216,22 +216,36 @@ async function startAuthenticatedUser(email = `${randomUUID()}@example.com`): Pr
 }
 
 async function settle(): Promise<void> {
-  for (let attempt = 0; attempt < 8; attempt += 1) {
+  // Lazy route components load through dynamic imports, which settle on
+  // macrotasks the old microtask-only loop never yielded to. The wait is
+  // condition-driven (a quiet DOM), not a fixed sleep; fake timers would
+  // stall the real dynamic-import loading this yields to.
+  let lastHtml = '';
+  let quietSince = Date.now();
+  for (let attempt = 0; attempt < 3000; attempt += 1) {
     if (pendingFetches.size > 0) {
       await Promise.all([...pendingFetches]);
     }
-    await Promise.resolve();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     await nextTick();
+    const html = container.innerHTML;
+    if (html !== lastHtml || pendingFetches.size > 0 || container.childElementCount === 0) {
+      lastHtml = html;
+      quietSince = Date.now();
+    } else if (Date.now() - quietSince >= 150) {
+      return;
+    }
   }
 }
 
-function waitForNavigation(): Promise<void> {
-  return new Promise((resolveNavigation) => {
+async function waitForNavigation(): Promise<void> {
+  await new Promise<void>((resolveNavigation) => {
     const removeHook = router.afterEach(() => {
       removeHook();
       resolveNavigation();
     });
   });
+  await settle();
 }
 
 async function mountAt(path: string): Promise<void> {
@@ -241,6 +255,7 @@ async function mountAt(path: string): Promise<void> {
   mountedApplication.mount(container);
   application = mountedApplication;
   await nextTick();
+  await settle();
 }
 
 function setInput(selector: string, value: string): void {
@@ -250,11 +265,15 @@ function setInput(selector: string, value: string): void {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-function setSelect(selector: string, value: string): void {
-  const select = container.querySelector(selector);
-  if (!(select instanceof HTMLSelectElement)) throw new Error(`Missing select ${selector}`);
-  select.value = value;
-  select.dispatchEvent(new Event('change', { bubbles: true }));
+async function setSelect(triggerSelector: string, value: string): Promise<void> {
+  const trigger = container.querySelector(triggerSelector);
+  if (!(trigger instanceof HTMLButtonElement)) throw new Error(`Missing select trigger ${triggerSelector}`);
+  trigger.click();
+  await nextTick();
+  const option = container.querySelector<HTMLElement>(`[data-value="${value}"]`);
+  if (!option) throw new Error(`Missing select option ${value}`);
+  option.click();
+  await nextTick();
 }
 
 async function click(selector: string): Promise<void> {
@@ -330,10 +349,10 @@ describe('users browser surfaces', () => {
     expect(router.currentRoute.value.name).toBe('dashboard');
     expect(container.querySelector('h1')?.textContent).toContain('Hi, Existing.');
     const appNavigation = container.querySelector<HTMLElement>('nav[aria-label="Application navigation"]');
-    expect(appNavigation?.classList.contains('site-header-nav')).toBe(true);
-    expect(appNavigation?.closest('.site-header')?.classList.contains('site-header--app')).toBe(true);
-    expect(container.querySelector('a[href="/dashboard"]')?.textContent).toContain('Dashboard');
-    expect(container.querySelector('a[href="/profile"]')?.textContent).toContain('Profile');
+    expect(appNavigation?.classList.contains('admin-nav')).toBe(true);
+    expect(appNavigation?.closest('.admin-shell')).not.toBeNull();
+    expect(appNavigation?.querySelector('a[href="/dashboard"]')?.textContent).toContain('Dashboard');
+    expect(appNavigation?.querySelector('a[href="/profile"]')?.textContent).toContain('Profile');
 
     const navigation = waitForNavigation();
     container.querySelector<HTMLAnchorElement>('a[href="/profile"]')?.click();
@@ -459,7 +478,7 @@ describe('users browser surfaces', () => {
     await mountAt('/dashboard');
 
     const navigation = waitForNavigation();
-    [...container.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.includes('Sign out'))?.click();
+    container.querySelector<HTMLButtonElement>('button[aria-label="Logout"]')?.click();
     await navigation;
 
     expect(router.currentRoute.value.name).toBe('login');
@@ -491,7 +510,7 @@ describe('users administration browser surfaces', () => {
     expect(container.querySelector('a[href="/roles"]')?.textContent).toContain('Roles');
     // The shell lists routes that declare meta.nav, in route order.
     const links = [...container.querySelectorAll('nav[aria-label="Application navigation"] a')].map((link) => link.textContent?.trim());
-    expect(links).toEqual(['Dashboard', 'Profile', 'Users', 'Roles', 'Activity', 'Settings', 'Security']);
+    expect(links).toEqual(['Dashboard', 'Profile', 'Users', 'Roles', 'Activity', 'Settings', 'Blog', 'Security']);
   });
 
   it('redirects restricted users away from administration routes', async () => {
@@ -561,7 +580,7 @@ describe('users administration browser surfaces', () => {
     expect(container.querySelector('[data-testid="user-list"]')?.textContent).toContain(`${searchTerm} One`);
     expect(container.querySelector('[data-testid="user-list"]')?.textContent).toContain(`${searchTerm} Three`);
 
-    setSelect('#user-page-size', '1');
+    await setSelect('#user-page-size', '1');
     await settle();
     expect(container.textContent).toContain('Page 1 of 3');
     await click('[data-testid="user-next"]');
@@ -785,7 +804,7 @@ describe('users administration browser surfaces', () => {
     setInput('#user-search', marker);
     submitForm('[data-testid="user-search-form"]');
     await settle();
-    setSelect('#user-page-size', '1');
+    await setSelect('#user-page-size', '1');
     await settle();
     await click('[data-testid="user-next"]');
     await settle();

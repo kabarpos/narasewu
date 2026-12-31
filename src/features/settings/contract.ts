@@ -33,8 +33,10 @@ export function settingsAccess(resource: string): SettingsAccess {
 /** Refusal code: the update was based on an older revision; the response carries every setting as it is now. */
 export const SETTINGS_STALE_REVISION = 'STALE_REVISION' as const;
 
+const SETTINGS_FILE_REFUSAL_CODES = ['FILE_REQUIRED', 'FILE_TOO_LARGE', 'INVALID_FILE_TYPE', 'UPLOAD_FAILED'] as const;
+
 /** Refusal codes Settings' routes answer with, besides the ones every API route can. */
-export const SETTINGS_REFUSAL_CODES = [...API_REFUSAL_CODES, SETTINGS_STALE_REVISION] as const;
+export const SETTINGS_REFUSAL_CODES = [...API_REFUSAL_CODES, SETTINGS_STALE_REVISION, ...SETTINGS_FILE_REFUSAL_CODES] as const;
 
 export const SETTING_GROUPS = [
   { id: 'general', label: 'General & Branding' },
@@ -72,16 +74,18 @@ export interface SettingDefinition {
 export const SETTING_DEFINITIONS = [
   { key: 'site.name', group: 'general', label: 'Site Name', type: 'string', visibility: 'public', visibleInUi: true, defaultValue: 'Bunely Platform' },
   { key: 'site.tagline', group: 'general', label: 'Site Tagline', type: 'string', visibility: 'public', visibleInUi: true, defaultValue: 'Next-Gen Universal Admin Starter Kit' },
-  { key: 'site.logo', group: 'general', label: 'Site Logo', type: 'file', visibility: 'public', visibleInUi: true, defaultValue: '/images/logo.svg' },
-  { key: 'site.favicon', group: 'general', label: 'Site Favicon', type: 'file', visibility: 'public', visibleInUi: true, defaultValue: '/favicon.ico' },
+  { key: 'site.logo_light', group: 'general', label: 'Site Logo (Light Mode)', type: 'file', visibility: 'public', visibleInUi: true, defaultValue: '/nara.png' },
+  { key: 'site.logo_dark', group: 'general', label: 'Site Logo (Dark Mode)', type: 'file', visibility: 'public', visibleInUi: true, defaultValue: '/nara.png' },
+  { key: 'site.favicon', group: 'general', label: 'Site Favicon', type: 'file', visibility: 'public', visibleInUi: true, defaultValue: '/nara.png' },
   { key: 'site.language', group: 'general', label: 'Default Language', type: 'select', visibility: 'public', visibleInUi: true, defaultValue: 'id', options: ['id', 'en'] },
   { key: 'appearance.theme', group: 'appearance', label: 'Default Theme Mode', type: 'select', visibility: 'public', visibleInUi: true, defaultValue: 'light', options: ['system', 'light', 'dark'] },
-  { key: 'appearance.primary_color', group: 'appearance', label: 'Brand Primary Color', type: 'color', visibility: 'public', visibleInUi: false, defaultValue: '#000000' },
+  { key: 'appearance.primary_color', group: 'appearance', label: 'Brand Primary Color', type: 'color', visibility: 'public', visibleInUi: true, defaultValue: '#000000' },
   { key: 'contact.email', group: 'contact', label: 'Service Email', type: 'string', visibility: 'public', visibleInUi: true, defaultValue: 'support@bunely.dev' },
   { key: 'contact.whatsapp', group: 'contact', label: 'WhatsApp Hotline', type: 'string', visibility: 'public', visibleInUi: true, defaultValue: '+628111111111' },
   { key: 'contact.address', group: 'contact', label: 'Office Address', type: 'textarea', visibility: 'public', visibleInUi: true, defaultValue: 'Jakarta, Indonesia' },
   { key: 'seo.title', group: 'seo', label: 'Meta Title', type: 'string', visibility: 'public', visibleInUi: true, defaultValue: 'Bunely — Universal Production Starter Kit' },
   { key: 'seo.description', group: 'seo', label: 'Meta Description', type: 'textarea', visibility: 'public', visibleInUi: true, defaultValue: 'Starter kit Admin Panel & User Portal — build production-ready applications faster.' },
+  { key: 'seo.og_image', group: 'seo', label: 'Social Preview Image (OG)', type: 'file', visibility: 'public', visibleInUi: true, defaultValue: '' },
   { key: 'email.from_name', group: 'email', label: 'Sender Name', type: 'string', visibility: 'internal', visibleInUi: true, defaultValue: 'Bunely Notifications' },
   { key: 'email.from_address', group: 'email', label: 'Sender Address', type: 'string', visibility: 'internal', visibleInUi: true, defaultValue: 'noreply@bunely.dev' },
   { key: 'security.require_email_verification', group: 'security', label: 'Require Email Verification', type: 'boolean', visibility: 'internal', visibleInUi: true, defaultValue: false },
@@ -94,13 +98,40 @@ export function settingDefinition(key: string): SettingDefinition | undefined {
   return SETTING_DEFINITIONS.find((definition) => definition.key === key);
 }
 
+export const BRANDING_VARIANTS = ['logo-light', 'logo-dark', 'favicon', 'og-image'] as const;
+export type BrandingVariant = (typeof BRANDING_VARIANTS)[number];
+
+export const BRANDING_MAX_FILE_SIZE_MB = 2;
+export const BRANDING_MAX_FILE_SIZE_BYTES = BRANDING_MAX_FILE_SIZE_MB * 1024 * 1024;
+
+/** Upload route variant → the setting it populates. File settings accept only uploads stored under their variant. */
+const BRANDING_SETTING_BY_VARIANT: Record<BrandingVariant, SettingKey> = {
+  'logo-light': 'site.logo_light',
+  'logo-dark': 'site.logo_dark',
+  favicon: 'site.favicon',
+  'og-image': 'seo.og_image',
+};
+
+export function brandingSettingForVariant(variant: string): SettingKey | undefined {
+  return (BRANDING_SETTING_BY_VARIANT as Record<string, SettingKey>)[variant];
+}
+
+export function brandingVariantForSetting(key: string): BrandingVariant | undefined {
+  return Object.entries(BRANDING_SETTING_BY_VARIANT).find(([, settingKey]) => settingKey === key)?.[0] as BrandingVariant | undefined;
+}
+
 const shortText = z.string().trim().max(160);
 const longText = z.string().trim().max(1000);
-const pathOrUrl = z
-  .string()
-  .trim()
-  .max(300)
-  .refine((value) => value.startsWith('/') || value.startsWith('https://'), 'Must be an absolute path or an https URL');
+/** File settings store uploads only: the served branding path for their variant, or the seeded default. Links are refused. */
+const brandingFile = (variant: BrandingVariant, fallback: string) =>
+  z.union([
+    z.literal(fallback),
+    z.string().regex(new RegExp(`^/api/settings/branding/${variant}/[a-f0-9-]+\\.webp$`, 'i'), 'Upload a file instead of entering a link'),
+  ]);
+const ogImageFile = z.union([
+  z.literal(''),
+  z.string().regex(/^\/api\/settings\/branding\/og-image\/[a-f0-9-]+\.webp$/i, 'Upload a file instead of entering a link'),
+]);
 const choice = (options: readonly string[]) =>
   z.string().refine((value) => options.includes(value), 'Unsupported option');
 
@@ -108,8 +139,9 @@ const choice = (options: readonly string[]) =>
 export const SETTING_VALUE_SCHEMAS: Record<SettingKey, z.ZodType<unknown>> = {
   'site.name': z.string().trim().min(1).max(120),
   'site.tagline': shortText,
-  'site.logo': pathOrUrl,
-  'site.favicon': pathOrUrl,
+  'site.logo_light': brandingFile('logo-light', '/nara.png'),
+  'site.logo_dark': brandingFile('logo-dark', '/nara.png'),
+  'site.favicon': brandingFile('favicon', '/nara.png'),
   'site.language': choice(['id', 'en']),
   'appearance.theme': choice(['system', 'light', 'dark']),
   'appearance.primary_color': z
@@ -125,6 +157,7 @@ export const SETTING_VALUE_SCHEMAS: Record<SettingKey, z.ZodType<unknown>> = {
   'contact.address': longText,
   'seo.title': z.string().trim().max(200),
   'seo.description': longText,
+  'seo.og_image': ogImageFile,
   'email.from_name': shortText,
   'email.from_address': emailSchema,
   'security.require_email_verification': z.boolean(),
@@ -149,7 +182,7 @@ const errorSchema = z.object({
   success: z.literal(false),
   message: z.string(),
   // STALE_REVISION stays out of the generic error: it has its own shape with `current`.
-  code: z.enum(API_REFUSAL_CODES),
+  code: z.enum([...API_REFUSAL_CODES, ...SETTINGS_FILE_REFUSAL_CODES]),
 });
 
 export function settingsResponseSchemas() {
@@ -165,6 +198,12 @@ export function settingsResponseSchemas() {
       success: z.literal(true),
       message: z.string(),
       data: z.object({ settings: z.array(storedSettingSchema) }),
+    }),
+    /** One uploaded branding file stored and applied to its setting. */
+    uploadSuccess: z.object({
+      success: z.literal(true),
+      message: z.string(),
+      data: z.object({ url: z.string(), setting: storedSettingSchema }),
     }),
     stale: z.object({
       success: z.literal(false),
@@ -183,6 +222,8 @@ export type StaleSettingsError = z.infer<SettingsResponseSchemas['stale']>;
 export type SettingsError = z.infer<SettingsResponseSchemas['error']>;
 export type SettingsResponse = PublicSettingsSuccess | AdminSettingsSuccess | SettingsError;
 export type SettingsUpdateResponse = AdminSettingsSuccess | StaleSettingsError | SettingsError;
+export type SettingsUploadSuccess = z.infer<SettingsResponseSchemas['uploadSuccess']>;
+export type SettingsUploadResponse = SettingsUploadSuccess | SettingsError;
 
 /** One edit entry: the value being set and the revision it was based on. */
 export const settingsUpdateSchema = z.object({

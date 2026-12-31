@@ -58,7 +58,7 @@ describe('shared substrate an official Feature reaches', () => {
     const tuning = sharedModuleUses('billing', new Map([['server/tune.ts', "import { limits } from '../../../shared/tuning';\n"]]), {});
     expect(checkSharedSubstrate(root, 'billing', tuning, 'add')).toBe(
       'Cannot add "billing": the official source imports src/shared modules Nara does not guarantee (server/tune.ts → src/shared/tuning). '
-      + 'Official Features may rely only on src/shared/{config,database,logging,realtime,security,storage}; nothing was installed.',
+      + 'Official Features may rely only on src/shared/{config,database,logging,realtime,security,storage,ui}; nothing was installed.',
     );
 
     const browser = sharedModuleUses('billing', new Map([['web/page.ts', "import '../../../shared/realtime/browser';\n"]]), {});

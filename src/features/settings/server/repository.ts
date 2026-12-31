@@ -77,6 +77,24 @@ export function parseSettingValue(key: string, value: unknown): SettingValue | u
   return parsed.data as SettingValue;
 }
 
+/**
+ * Writes one already-parsed value and raises its revision. Uploads apply
+ * immediately whatever the revision the page holds (same precedent as an
+ * avatar photo): the file is stored first, this commits its served path.
+ */
+export function setSettingValue(key: SettingKey, value: SettingValue): StoredSetting {
+  ensureSettingDefaults();
+  const now = Date.now();
+  getDatabase()
+    .prepare(
+      `INSERT INTO settings (key, value_json, revision, updated_at) VALUES (?, ?, 1, ?)
+       ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, revision = settings.revision + 1, updated_at = excluded.updated_at`,
+    )
+    .run(key, JSON.stringify(value), now);
+  const row = getDatabase().prepare('SELECT key, value_json, revision, updated_at FROM settings WHERE key = ?').get(key) as SettingRow;
+  return fromRow(row);
+}
+
 export type SettingsUpdateResult =
   | { status: 'updated'; settings: StoredSetting[] }
   | { status: 'stale'; current: StoredSetting[] };

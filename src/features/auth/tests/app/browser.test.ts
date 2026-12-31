@@ -118,21 +118,35 @@ async function registerDirect(email: string): Promise<void> {
 }
 
 async function settle(): Promise<void> {
-  for (let attempt = 0; attempt < 8; attempt += 1) {
+  // Lazy route components load through dynamic imports, which settle on
+  // macrotasks the old microtask-only loop never yielded to. The wait is
+  // condition-driven (a quiet DOM), not a fixed sleep; fake timers would
+  // stall the real dynamic-import loading this yields to.
+  let lastHtml = '';
+  let quietSince = Date.now();
+  for (let attempt = 0; attempt < 3000; attempt += 1) {
     if (pendingFetches.size > 0) {
       await Promise.all([...pendingFetches]);
     }
-    await Promise.resolve();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     await nextTick();
+    const html = container.innerHTML;
+    if (html !== lastHtml || pendingFetches.size > 0 || container.childElementCount === 0) {
+      lastHtml = html;
+      quietSince = Date.now();
+    } else if (Date.now() - quietSince >= 150) {
+      return;
+    }
   }
 }
-function waitForNavigation(): Promise<void> {
-  return new Promise((resolve) => {
+async function waitForNavigation(): Promise<void> {
+  await new Promise<void>((resolve) => {
     const removeHook = router.afterEach(() => {
       removeHook();
       resolve();
     });
   });
+  await settle();
 }
 
 async function mountAt(path: string): Promise<void> {
@@ -142,6 +156,7 @@ async function mountAt(path: string): Promise<void> {
   mountedApplication.mount(container);
   application = mountedApplication;
   await nextTick();
+  await settle();
 }
 
 function setInput(selector: string, value: string): void {
@@ -473,8 +488,8 @@ describe('browser authentication lifecycle', () => {
     await useAuthSession().refresh();
     await mountAt('/dashboard');
 
-    const logoutButton = [...container.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.includes('Sign out'));
-    expect(logoutButton?.textContent).toContain('Sign out');
+    const logoutButton = container.querySelector<HTMLButtonElement>('button[aria-label="Logout"]');
+    expect(logoutButton?.title).toBe('Logout');
     const navigation = waitForNavigation();
     logoutButton?.click();
     await navigation;

@@ -1,3 +1,5 @@
+import { defineAsyncComponent } from 'vue';
+
 export { ADMIN_ROLE_SLUG, AUTH_ACCOUNT_CHANGED_EVENT, changePasswordInputSchema, rolesAccess } from '../contract';
 export type { ChangePasswordInput } from '../contract';
 export { createAuthClient, type AuthClient } from './client';
@@ -19,8 +21,8 @@ export type {
   RoleResponse,
   RolesResponse,
 } from '../contract';
-export { default as LoginPage } from './pages/LoginPage.vue';
-export { default as RegisterPage } from './pages/RegisterPage.vue';
-export { default as RolesPage } from './pages/RolesPage.vue';
-export { default as ChangePasswordPage } from './pages/ChangePasswordPage.vue';
-export { default as SecurityPage } from './pages/SecurityPage.vue';
+export const LoginPage = defineAsyncComponent(() => import('./pages/LoginPage.vue'));
+export const RegisterPage = defineAsyncComponent(() => import('./pages/RegisterPage.vue'));
+export const RolesPage = defineAsyncComponent(() => import('./pages/RolesPage.vue'));
+export const ChangePasswordPage = defineAsyncComponent(() => import('./pages/ChangePasswordPage.vue'));
+export const SecurityPage = defineAsyncComponent(() => import('./pages/SecurityPage.vue'));

@@ -501,7 +501,6 @@ onUnmounted(() => stopEditing?.());
 
           <section class="roles-window" aria-labelledby="role-list-title">
             <div class="roles-window-bar">
-              <span class="roles-dots" aria-hidden="true"><span></span><span></span><span></span></span>
               <h2 id="role-list-title" class="roles-window-title">Role directory</h2>
               <span class="roles-count">{{ roles.length }} {{ roles.length === 1 ? 'role' : 'roles' }}</span>
             </div>
@@ -566,31 +565,34 @@ onUnmounted(() => stopEditing?.());
 </template>
 
 <style scoped>
-.roles-stack { display: flex; flex-direction: column; gap: 20px; }
+.roles-stack { display: flex; flex-direction: column; gap: 20px; max-width: 1240px; }
+@media (min-width: 1024px) {
+  .roles-perm-list { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+}
 .roles-mono { font-family: var(--nara-mono); }
 
 .roles-hero { display: flex; flex-direction: column; gap: 28px; }
 @media (min-width: 640px) { .roles-hero { flex-direction: row; align-items: flex-end; justify-content: space-between; } }
 
 /* Buttons */
-.roles-primary { display: inline-flex; height: 44px; align-items: center; gap: 10px; padding: 0 18px 0 8px; border-radius: 13px; background: var(--nara-ink-raised); color: var(--nara-ink-fg); font-size: 14px; font-weight: 700; box-shadow: inset 0 0 0 1px var(--nara-ink-raised-line), var(--nara-shadow); transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease; }
+.roles-primary { display: inline-flex; height: 44px; align-items: center; gap: 10px; padding: 0 18px 0 8px; border-radius: 18px; background: var(--nara-ink-raised); color: var(--nara-ink-fg); font-size: 14px; font-weight: 700; box-shadow: inset 0 0 0 1px var(--nara-ink-raised-line), var(--nara-shadow); transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease; }
 .roles-primary--plain { padding: 0 20px; }
 .roles-primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 60%, transparent), var(--nara-shadow); }
 .roles-primary:disabled { cursor: not-allowed; opacity: 0.5; }
-.roles-primary-plus { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 9px; background: color-mix(in srgb, var(--nara-ink-accent) 16%, transparent); color: var(--nara-ink-accent); font-size: 18px; font-weight: 600; line-height: 1; }
-.roles-ghost { display: inline-flex; height: 44px; align-items: center; padding: 0 14px; border-radius: 13px; color: var(--muted-foreground); font-size: 14px; font-weight: 600; transition: color 0.15s ease, background-color 0.15s ease; }
+.roles-primary-plus { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 18px; background: color-mix(in srgb, var(--nara-ink-accent) 16%, transparent); color: var(--nara-ink-accent); font-size: 18px; font-weight: 600; line-height: 1; }
+.roles-ghost { display: inline-flex; height: 44px; align-items: center; padding: 0 14px; border-radius: 18px; color: var(--muted-foreground); font-size: 14px; font-weight: 600; transition: color 0.15s ease, background-color 0.15s ease; }
 .roles-ghost:hover { background: color-mix(in srgb, var(--foreground) 5%, transparent); color: var(--foreground); }
-.roles-btn { display: inline-flex; height: 40px; align-items: center; justify-content: center; padding: 0 16px; border: 1px solid var(--border); border-radius: 11px; background: var(--card); font-size: 13.5px; font-weight: 600; white-space: nowrap; transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease; }
+.roles-btn { display: inline-flex; height: 40px; align-items: center; justify-content: center; padding: 0 16px; border: 1px solid var(--border); border-radius: 18px; background: var(--card); font-size: 13.5px; font-weight: 600; white-space: nowrap; transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease; }
 .roles-btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--primary) 50%, transparent); color: var(--primary); }
 .roles-btn:disabled { cursor: not-allowed; opacity: 0.5; }
-.roles-btn--sm { height: 34px; padding: 0 12px; border-radius: 9px; font-size: 12.5px; }
+.roles-btn--sm { height: 34px; padding: 0 12px; border-radius: 18px; font-size: 12.5px; }
 .roles-btn--danger { border-color: color-mix(in srgb, var(--destructive) 30%, transparent); color: var(--nara-danger); }
 .roles-btn--danger:hover:not(:disabled) { border-color: color-mix(in srgb, var(--destructive) 60%, transparent); background: color-mix(in srgb, var(--destructive) 8%, transparent); color: var(--nara-danger); }
 .roles-btn--danger-solid { border-color: transparent; background: var(--destructive); color: var(--destructive-foreground); }
 .roles-btn--danger-solid:hover:not(:disabled) { border-color: transparent; color: var(--destructive-foreground); opacity: 0.9; }
 
 /* Alerts */
-.roles-alert { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border: 1px solid; border-radius: 14px; font-size: 14px; }
+.roles-alert { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border: 1px solid; border-radius: 18px; font-size: 14px; }
 .roles-alert--error { border-color: color-mix(in srgb, var(--destructive) 30%, transparent); background: color-mix(in srgb, var(--destructive) 8%, transparent); color: var(--nara-danger); }
 .roles-alert--ok { border-color: color-mix(in srgb, var(--primary) 30%, transparent); background: color-mix(in srgb, var(--primary) 8%, transparent); color: var(--primary); }
 .roles-alert--live { border-color: var(--border); background: color-mix(in srgb, var(--foreground) 3%, transparent); color: var(--foreground); }
@@ -599,30 +601,30 @@ onUnmounted(() => stopEditing?.());
 @media (min-width: 768px) { .roles-danger { flex-direction: row; align-items: center; justify-content: space-between; } }
 
 /* Form */
-.roles-form { padding: 26px; border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent); border-radius: 22px; background: var(--card); box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary) 7%, transparent), var(--nara-shadow); animation: roles-enter 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.roles-form { padding: 26px; border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent); border-radius: 24px; background: var(--card); box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary) 7%, transparent), var(--nara-shadow); animation: roles-enter 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 @media (min-width: 640px) { .roles-form { padding: 32px; } }
 .roles-close { display: grid; width: 36px; height: 36px; place-items: center; border: 1px solid var(--border); border-radius: 50%; color: var(--muted-foreground); font-size: 20px; line-height: 1; transition: color 0.15s ease, border-color 0.15s ease; }
 .roles-close:hover:not(:disabled) { border-color: color-mix(in srgb, var(--foreground) 40%, transparent); color: var(--foreground); }
 .roles-field { display: grid; gap: 8px; font-size: 13.5px; font-weight: 600; }
 .roles-field-label { font-size: 13.5px; font-weight: 600; }
-.roles-input { height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--background); font-size: 14px; font-weight: 400; outline: none; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.roles-input { height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 18px; background: var(--background); font-size: 14px; font-weight: 400; outline: none; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
 .roles-textarea { height: auto; padding: 12px 14px; line-height: 1.6; resize: vertical; }
 .roles-input:focus { border-color: var(--primary); box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 12%, transparent); }
 .roles-hint { color: var(--muted-foreground); font-size: 12px; font-weight: 400; }
 .roles-error { color: var(--nara-danger); font-size: 12px; font-weight: 400; }
 
-.roles-group { padding: 6px; border: 1px solid var(--border); border-radius: 16px; background: color-mix(in srgb, var(--foreground) 2%, transparent); }
-.roles-group-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 10px; font-size: 13.5px; font-weight: 800; letter-spacing: -0.02em; }
-.roles-group-count { padding: 2px 8px; border-radius: 7px; background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--primary); font-family: var(--nara-mono); font-size: 10.5px; font-weight: 600; }
-.roles-perm { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border: 1px solid transparent; border-radius: 11px; font-size: 13.5px; cursor: pointer; transition: background-color 0.15s ease, border-color 0.15s ease; }
+.roles-group { padding: 6px; border: 1px solid var(--border); border-radius: 24px; background: color-mix(in srgb, var(--foreground) 2%, transparent); }
+.roles-group-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 10px; font-size: 13.5px; font-weight: 600; letter-spacing: -0.02em; }
+.roles-group-count { padding: 2px 8px; border-radius: 18px; background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--primary); font-family: var(--nara-mono); font-size: 10.5px; font-weight: 600; }
+.roles-perm { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border: 1px solid transparent; border-radius: 18px; font-size: 13.5px; cursor: pointer; transition: background-color 0.15s ease, border-color 0.15s ease; }
 .roles-perm:hover { background: var(--card); }
 .roles-perm:has(input:checked) { border-color: color-mix(in srgb, var(--primary) 35%, transparent); background: color-mix(in srgb, var(--primary) 8%, transparent); }
 .roles-perm input { margin-top: 3px; accent-color: var(--primary); }
 
 /* Conflicts */
-.roles-conflicts { padding: 18px 20px; border: 1px solid color-mix(in srgb, var(--destructive) 30%, transparent); border-radius: 16px; background: color-mix(in srgb, var(--destructive) 4%, transparent); }
-.roles-conflicts-title { font-size: 14px; font-weight: 800; letter-spacing: -0.02em; }
-.roles-conflict { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); font-size: 13.5px; }
+.roles-conflicts { padding: 18px 20px; border: 1px solid color-mix(in srgb, var(--destructive) 30%, transparent); border-radius: 24px; background: color-mix(in srgb, var(--destructive) 4%, transparent); }
+.roles-conflicts-title { font-size: 14px; font-weight: 600; letter-spacing: -0.02em; }
+.roles-conflict { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 18px; background: var(--card); font-size: 13.5px; }
 @media (min-width: 768px) { .roles-conflict { grid-template-columns: 110px minmax(0, 1fr) auto; align-items: center; } }
 .roles-conflict-label { font-weight: 700; }
 .roles-conflict-values { display: grid; gap: 2px; min-width: 0; color: var(--muted-foreground); overflow-wrap: anywhere; }
@@ -631,12 +633,10 @@ onUnmounted(() => stopEditing?.());
 .roles-editing .roles-live-dot { width: 6px; height: 6px; }
 
 /* List window */
-.roles-window { overflow: hidden; border: 1px solid var(--border); border-radius: 22px; background: var(--card); box-shadow: 0 0 0 8px color-mix(in srgb, var(--card) 50%, transparent), var(--nara-shadow); }
+.roles-window { overflow: hidden; border: 1px solid var(--border); border-radius: 24px; background: var(--card); box-shadow: var(--nara-shadow); }
 .roles-window-bar { display: flex; align-items: center; gap: 14px; height: 52px; padding: 0 20px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--foreground) 2.5%, transparent); }
-.roles-dots { display: flex; gap: 7px; }
-.roles-dots span { width: 10px; height: 10px; border-radius: 50%; background: color-mix(in srgb, var(--foreground) 14%, transparent); }
-.roles-window-title { font-size: 14px; font-weight: 800; letter-spacing: -0.02em; }
-.roles-count { margin-left: auto; padding: 4px 10px; border-radius: 8px; background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--primary); font-family: var(--nara-mono); font-size: 11px; font-weight: 600; }
+.roles-window-title { font-size: 14px; font-weight: 600; letter-spacing: -0.02em; }
+.roles-count { margin-left: auto; padding: 4px 10px; border-radius: 18px; background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--primary); font-family: var(--nara-mono); font-size: 11px; font-weight: 600; }
 .roles-empty { padding: 64px 20px; color: var(--muted-foreground); font-size: 14px; text-align: center; }
 
 .roles-table { width: 100%; min-width: 900px; font-size: 14px; text-align: left; }
@@ -648,8 +648,8 @@ onUnmounted(() => stopEditing?.());
 .roles-table tbody tr td:first-child { box-shadow: inset 2px 0 0 transparent; transition: box-shadow 0.15s ease; }
 .roles-table tbody tr:hover td:first-child { box-shadow: inset 2px 0 0 var(--primary); }
 
-.roles-badge { display: grid; width: 40px; height: 40px; flex: none; place-items: center; border-radius: 12px; background: linear-gradient(145deg, color-mix(in srgb, var(--primary) 18%, transparent), color-mix(in srgb, var(--primary) 6%, transparent)); color: var(--primary); font-size: 12.5px; font-weight: 800; letter-spacing: -0.03em; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 15%, transparent); }
-.roles-badge--lg { width: 52px; height: 52px; border-radius: 15px; font-size: 17px; }
+.roles-badge { display: grid; width: 40px; height: 40px; flex: none; place-items: center; border-radius: 18px; background: linear-gradient(145deg, color-mix(in srgb, var(--primary) 18%, transparent), color-mix(in srgb, var(--primary) 6%, transparent)); color: var(--primary); font-size: 12.5px; font-weight: 600; letter-spacing: -0.03em; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 15%, transparent); }
+.roles-badge--lg { width: 52px; height: 52px; border-radius: 18px; font-size: 17px; }
 .roles-badge--admin { background: var(--nara-ink-raised); color: var(--nara-ink-accent); box-shadow: inset 0 0 0 1px var(--nara-ink-raised-line); }
 .roles-protected { padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent); border-radius: 999px; color: var(--primary); font-family: var(--nara-mono); font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 .roles-perm-list { display: grid; max-width: 440px; gap: 6px; }

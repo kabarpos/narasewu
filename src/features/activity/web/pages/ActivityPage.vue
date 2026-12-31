@@ -179,7 +179,6 @@ onUnmounted(onServerEvent(ACTIVITY_RECORDED_EVENT, followLiveActivity));
 
         <section class="act-window" aria-label="Activity feed">
           <div class="act-window-bar">
-            <span class="act-dots" aria-hidden="true"><span></span><span></span><span></span></span>
             <span class="act-window-title">Event log</span>
             <span class="act-page">Page {{ page }} / {{ totalPages }}</span>
           </div>
@@ -228,40 +227,45 @@ onUnmounted(onServerEvent(ACTIVITY_RECORDED_EVENT, followLiveActivity));
 </template>
 
 <style scoped>
-.act-stack { display: flex; flex-direction: column; gap: 20px; }
+.act-stack { display: flex; flex-direction: column; gap: 20px; max-width: 1240px; }
+@media (min-width: 900px) {
+  .act-day { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 24px; align-items: start; }
+  .act-day-label { position: sticky; top: 76px; }
+}
+@media (min-width: 1024px) {
+  .act-day-label { top: 24px; }
+}
 .act-mono { font-family: var(--nara-mono); font-size: 0.92em; }
 
 .act-hero { display: flex; flex-direction: column; gap: 24px; }
 @media (min-width: 640px) { .act-hero { flex-direction: row; align-items: flex-end; justify-content: space-between; } }
-.act-total { display: inline-flex; align-items: center; gap: 10px; align-self: flex-start; padding: 10px 16px; border-radius: 13px; background: var(--nara-ink-raised); color: var(--nara-ink-fg); font-family: var(--nara-mono); font-size: 12.5px; font-weight: 600; box-shadow: inset 0 0 0 1px var(--nara-ink-raised-line), var(--nara-shadow); }
+.act-total { display: inline-flex; align-items: center; gap: 10px; align-self: flex-start; padding: 10px 16px; border-radius: 18px; background: var(--nara-ink-raised); color: var(--nara-ink-fg); font-family: var(--nara-mono); font-size: 12.5px; font-weight: 600; box-shadow: inset 0 0 0 1px var(--nara-ink-raised-line), var(--nara-shadow); }
 @media (min-width: 640px) { .act-total { align-self: auto; } }
 .act-live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--nara-ink-accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--nara-ink-accent) 16%, transparent); animation: act-pulse 2.2s ease-in-out infinite; }
 
 /* Filters */
 .act-filters { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--border); border-radius: 18px; background: var(--card); box-shadow: var(--nara-shadow); }
 @media (min-width: 900px) { .act-filters { grid-template-columns: 1.3fr 1fr auto auto auto; align-items: stretch; } }
-.act-field { display: flex; min-width: 0; flex-direction: column; justify-content: center; gap: 2px; padding: 8px 14px; border-radius: 12px; transition: background-color 0.15s ease; }
+.act-field { display: flex; min-width: 0; flex-direction: column; justify-content: center; gap: 2px; padding: 8px 14px; border-radius: 18px; transition: background-color 0.15s ease; }
 .act-field:focus-within { background: color-mix(in srgb, var(--foreground) 4%, transparent); }
-@media (min-width: 900px) { .act-field + .act-field { border-left: 1px solid var(--border); border-radius: 0; } .act-field:focus-within { border-radius: 12px; } }
+@media (min-width: 900px) { .act-field + .act-field { border-left: 1px solid var(--border); border-radius: 0; } .act-field:focus-within { border-radius: 18px; } }
 .act-field span { color: var(--muted-foreground); font-family: var(--nara-mono); font-size: 10px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; }
 .act-field input { width: 100%; min-width: 0; height: 26px; background: transparent; color: var(--foreground); font-size: 14px; outline: none; }
 .act-field input::placeholder { color: color-mix(in srgb, var(--muted-foreground) 80%, transparent); }
 .act-filter-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 4px; }
-.act-submit { height: 44px; padding: 0 22px; border-radius: 12px; background: var(--primary); color: var(--primary-foreground); font-size: 14px; font-weight: 700; transition: opacity 0.15s ease; }
+.act-submit { height: 44px; padding: 0 22px; border-radius: 18px; background: var(--primary); color: var(--primary-foreground); font-size: 14px; font-weight: 700; transition: opacity 0.15s ease; }
 .act-submit:hover:not(:disabled) { opacity: 0.9; }
 .act-submit:disabled, .act-ghost:disabled { cursor: not-allowed; opacity: 0.5; }
-.act-ghost { height: 44px; padding: 0 14px; border-radius: 12px; color: var(--muted-foreground); font-size: 14px; font-weight: 600; transition: color 0.15s ease, background-color 0.15s ease; }
+.act-ghost { height: 44px; padding: 0 14px; border-radius: 18px; color: var(--muted-foreground); font-size: 14px; font-weight: 600; transition: color 0.15s ease, background-color 0.15s ease; }
 .act-ghost:hover:not(:disabled) { background: color-mix(in srgb, var(--foreground) 5%, transparent); color: var(--foreground); }
 
-.act-alert { padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--destructive) 30%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--destructive) 8%, transparent); color: var(--nara-danger); font-size: 14px; }
+.act-alert { padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--destructive) 30%, transparent); border-radius: 18px; background: color-mix(in srgb, var(--destructive) 8%, transparent); color: var(--nara-danger); font-size: 14px; }
 
 /* Window */
-.act-window { overflow: hidden; border: 1px solid var(--border); border-radius: 22px; background: var(--card); box-shadow: 0 0 0 8px color-mix(in srgb, var(--card) 50%, transparent), var(--nara-shadow); }
+.act-window { overflow: hidden; border: 1px solid var(--border); border-radius: 24px; background: var(--card); box-shadow: var(--nara-shadow); }
 .act-window-bar { display: flex; align-items: center; gap: 14px; height: 52px; padding: 0 20px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--foreground) 2.5%, transparent); }
-.act-dots { display: flex; gap: 7px; }
-.act-dots span { width: 10px; height: 10px; border-radius: 50%; background: color-mix(in srgb, var(--foreground) 14%, transparent); }
-.act-window-title { font-size: 14px; font-weight: 800; letter-spacing: -0.02em; }
-.act-page { margin-left: auto; padding: 4px 10px; border-radius: 8px; background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--primary); font-family: var(--nara-mono); font-size: 11px; font-weight: 600; }
+.act-window-title { font-size: 14px; font-weight: 600; letter-spacing: -0.02em; }
+.act-page { margin-left: auto; padding: 4px 10px; border-radius: 18px; background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--primary); font-family: var(--nara-mono); font-size: 11px; font-weight: 600; }
 .act-empty { padding: 72px 20px; color: var(--muted-foreground); font-size: 14px; text-align: center; }
 
 /* Timeline */
@@ -279,19 +283,19 @@ onUnmounted(onServerEvent(ACTIVITY_RECORDED_EVENT, followLiveActivity));
 .act-event--auth .act-node { border-color: transparent; background: var(--nara-ink-raised); color: var(--nara-ink-accent); box-shadow: inset 0 0 0 1px var(--nara-ink-raised-line); }
 .act-event--update .act-node { border-color: color-mix(in srgb, var(--primary) 40%, transparent); color: var(--primary); }
 
-.act-event-body { min-width: 0; padding: 12px 16px 14px; border: 1px solid transparent; border-radius: 14px; transition: background-color 0.15s ease, border-color 0.15s ease; }
+.act-event-body { min-width: 0; padding: 12px 16px 14px; border: 1px solid transparent; border-radius: 18px; transition: background-color 0.15s ease, border-color 0.15s ease; }
 .act-event:hover .act-event-body { border-color: var(--border); background: color-mix(in srgb, var(--foreground) 2%, transparent); }
 .act-event-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.act-event-title { font-size: 15px; font-weight: 800; letter-spacing: -0.025em; }
+.act-event-title { font-size: 15px; font-weight: 600; letter-spacing: -0.025em; }
 .act-time { flex: none; color: var(--muted-foreground); font-family: var(--nara-mono); font-size: 11.5px; }
 .act-event-target { margin-top: 3px; overflow: hidden; color: var(--muted-foreground); font-size: 13.5px; text-overflow: ellipsis; white-space: nowrap; }
 .act-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.act-meta > div { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
+.act-meta > div { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 18px; font-size: 12px; }
 .act-meta dt { color: var(--muted-foreground); }
 .act-meta dd { font-weight: 700; }
 
 .act-pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; border-top: 1px solid var(--border); }
-.act-btn { height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--card); font-size: 12.5px; font-weight: 600; transition: border-color 0.15s ease, color 0.15s ease; }
+.act-btn { height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 18px; background: var(--card); font-size: 12.5px; font-weight: 600; transition: border-color 0.15s ease, color 0.15s ease; }
 .act-btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--primary) 50%, transparent); color: var(--primary); }
 .act-btn:disabled { cursor: not-allowed; opacity: 0.4; }
 

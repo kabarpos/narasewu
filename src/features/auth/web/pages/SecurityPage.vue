@@ -395,50 +395,54 @@ onUnmounted(onServerEvent(AUTH_SESSIONS_CHANGED_EVENT, () => void followSessionC
 </template>
 
 <style scoped>
-.sec-alert { padding: 12px 16px; border: 1px solid; border-radius: 14px; font-size: 14px; }
+.sec-alert { padding: 12px 16px; border: 1px solid; border-radius: 18px; font-size: 14px; }
 .sec-alert--muted { border-color: var(--border); background: var(--card); color: var(--muted-foreground); }
 .sec-alert--error { border-color: color-mix(in srgb, var(--destructive) 30%, transparent); background: color-mix(in srgb, var(--destructive) 8%, transparent); color: var(--nara-danger); }
 
 .sec-settings { border-top: 1px solid var(--border); }
 .sec-row { display: grid; gap: 20px; padding: 32px 0; border-bottom: 1px solid var(--border); }
+@media (min-width: 900px) {
+  .sec-row { grid-template-columns: 280px minmax(0, 1fr); align-items: start; }
+}
+.sec-settings { max-width: 1240px; }
 .sec-row:last-child { border-bottom: 0; }
 @media (min-width: 900px) { .sec-row { grid-template-columns: 260px minmax(0, 1fr); gap: 48px; padding: 36px 0; } }
-.sec-row-title { font-size: 1.1rem; font-weight: 800; letter-spacing: -0.035em; }
+.sec-row-title { font-size: 1.1rem; font-weight: 600; letter-spacing: -0.035em; }
 .sec-row-desc { margin-top: 6px; max-width: 260px; color: var(--muted-foreground); font-size: 13.5px; line-height: 1.7; }
-.sec-row-body { display: flex; min-width: 0; flex-direction: column; gap: 18px; padding: 24px; border: 1px solid var(--border); border-radius: 20px; background: var(--card); box-shadow: var(--nara-shadow); }
+.sec-row-body { display: flex; min-width: 0; flex-direction: column; gap: 18px; padding: 24px; border: 1px solid var(--border); border-radius: 24px; background: var(--card); box-shadow: var(--nara-shadow); }
 
 .sec-status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .sec-status-text { color: var(--muted-foreground); font-size: 13.5px; }
 .sec-warn { color: var(--nara-danger); font-weight: 700; }
-.sec-badge { display: inline-flex; height: 24px; align-items: center; padding: 0 10px; border-radius: 999px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.02em; }
+.sec-badge { display: inline-flex; height: 24px; align-items: center; padding: 0 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; }
 .sec-badge--on { background: var(--nara-accent-soft); color: var(--nara-accent-strong); }
 .sec-badge--off { background: color-mix(in srgb, var(--muted-foreground) 14%, transparent); color: var(--muted-foreground); }
 
 .sec-form { display: flex; flex-direction: column; gap: 18px; }
 .sec-field { display: grid; gap: 8px; }
 .sec-field label { font-size: 13.5px; font-weight: 600; line-height: 1.6; }
-.sec-input { width: 100%; max-width: 360px; height: 44px; padding: 0 14px; border: 1px solid var(--input); border-radius: 12px; background: var(--background); font-size: 14px; outline: none; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.sec-input { width: 100%; max-width: 360px; height: 44px; padding: 0 14px; border: 1px solid var(--input); border-radius: 18px; background: var(--background); font-size: 14px; outline: none; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
 .sec-input:focus { border-color: var(--primary); box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 12%, transparent); }
 .sec-input[aria-invalid='true'] { border-color: color-mix(in srgb, var(--destructive) 60%, transparent); }
 .sec-input--code { max-width: 200px; font-family: var(--nara-mono); font-size: 18px; letter-spacing: 0.28em; }
 .sec-error { color: var(--nara-danger); font-size: 12.5px; }
 
 .sec-enroll { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; }
-.sec-qr { width: 176px; height: 176px; flex: none; border: 1px solid var(--border); border-radius: 14px; }
+.sec-qr { width: 176px; height: 176px; flex: none; border: 1px solid var(--border); border-radius: 18px; }
 .sec-enroll-steps { display: flex; min-width: 220px; flex: 1; flex-direction: column; gap: 10px; font-size: 13.5px; line-height: 1.6; }
 .sec-secret-hint { color: var(--muted-foreground); }
-.sec-secret { align-self: flex-start; padding: 8px 12px; border-radius: 10px; background: var(--nara-surface-soft); font-family: var(--nara-mono); font-size: 13px; letter-spacing: 0.06em; word-break: break-all; user-select: all; }
+.sec-secret { align-self: flex-start; padding: 8px 12px; border-radius: 18px; background: var(--nara-surface-soft); font-family: var(--nara-mono); font-size: 13px; letter-spacing: 0.06em; word-break: break-all; user-select: all; }
 .sec-enroll-steps .sec-field { margin-top: 8px; }
 
-.sec-codes { display: flex; flex-direction: column; gap: 8px; padding: 18px; border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent); border-radius: 16px; background: var(--nara-accent-soft); }
-.sec-codes-title { font-size: 14.5px; font-weight: 800; }
+.sec-codes { display: flex; flex-direction: column; gap: 8px; padding: 18px; border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent); border-radius: 24px; background: var(--nara-accent-soft); }
+.sec-codes-title { font-size: 14.5px; font-weight: 600; }
 .sec-codes-desc { color: var(--muted-foreground); font-size: 13px; }
-.sec-codes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px 16px; margin: 8px 0; padding: 14px; border-radius: 12px; background: var(--card); font-family: var(--nara-mono); font-size: 14px; letter-spacing: 0.04em; user-select: all; }
+.sec-codes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px 16px; margin: 8px 0; padding: 14px; border-radius: 18px; background: var(--card); font-family: var(--nara-mono); font-size: 14px; letter-spacing: 0.04em; user-select: all; }
 
 .sec-sessions { display: flex; flex-direction: column; }
 .sec-session { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--border); }
 .sec-session:first-child { padding-top: 0; }
-.sec-session-icon { display: grid; width: 40px; height: 40px; flex: none; place-items: center; border-radius: 12px; background: var(--nara-surface-soft); color: var(--muted-foreground); }
+.sec-session-icon { display: grid; width: 40px; height: 40px; flex: none; place-items: center; border-radius: 18px; background: var(--nara-surface-soft); color: var(--muted-foreground); }
 .sec-session-icon svg { width: 20px; height: 20px; }
 .sec-session-main { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
 .sec-session-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14.5px; font-weight: 700; letter-spacing: -0.01em; }
@@ -452,11 +456,11 @@ onUnmounted(onServerEvent(AUTH_SESSIONS_CHANGED_EVENT, () => void followSessionC
 .sec-msg--muted { color: var(--muted-foreground); }
 .sec-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 16%, transparent); }
 
-.sec-btn { display: inline-flex; height: 40px; align-items: center; padding: 0 16px; border: 1px solid var(--border); border-radius: 11px; background: var(--background); font-size: 13.5px; font-weight: 600; transition: border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
+.sec-btn { display: inline-flex; height: 40px; align-items: center; padding: 0 16px; border: 1px solid var(--border); border-radius: 18px; background: var(--background); font-size: 13.5px; font-weight: 600; transition: border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease; }
 .sec-btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--primary) 50%, transparent); color: var(--primary); }
 .sec-btn--danger:hover:not(:disabled) { border-color: color-mix(in srgb, var(--destructive) 50%, transparent); color: var(--nara-danger); }
 .sec-btn:disabled { cursor: not-allowed; opacity: 0.5; }
-.sec-primary, .sec-danger { height: 42px; padding: 0 20px; border-radius: 12px; font-size: 14px; font-weight: 700; transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease; }
+.sec-primary, .sec-danger { height: 42px; padding: 0 20px; border-radius: 18px; font-size: 14px; font-weight: 700; transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease; }
 .sec-primary { background: var(--nara-ink-raised); color: var(--nara-ink-fg); box-shadow: inset 0 0 0 1px var(--nara-ink-raised-line), var(--nara-shadow); }
 .sec-danger { background: var(--destructive); color: var(--destructive-foreground); box-shadow: var(--nara-shadow); }
 .sec-primary:hover:not(:disabled), .sec-danger:hover:not(:disabled) { transform: translateY(-1px); }

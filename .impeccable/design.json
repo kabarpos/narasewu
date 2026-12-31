@@ -1,0 +1,357 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-27T09:20:28Z",
+  "title": "Design System: Nara",
+  "extensions": {
+    "colorMeta": {
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Canvas",
+        "canonical": "#f5f5f5",
+        "tonalRamp": [
+          "#171717",
+          "#262626",
+          "#404040",
+          "#737373",
+          "#a3a3a3",
+          "#d4d4d4",
+          "#e5e5e5",
+          "#f5f5f5"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#171717",
+          "#262626",
+          "#404040",
+          "#737373",
+          "#a3a3a3",
+          "#d4d4d4",
+          "#f5f5f5",
+          "#ffffff"
+        ]
+      },
+      "surface-soft": {
+        "role": "neutral",
+        "displayName": "Surface Soft",
+        "canonical": "#fafafa",
+        "tonalRamp": [
+          "#171717",
+          "#262626",
+          "#404040",
+          "#737373",
+          "#a3a3a3",
+          "#d4d4d4",
+          "#f5f5f5",
+          "#fafafa"
+        ]
+      },
+      "ink": {
+        "role": "primary",
+        "displayName": "Ink",
+        "canonical": "#0a0a0a",
+        "tonalRamp": [
+          "#0a0a0a",
+          "#171717",
+          "#262626",
+          "#404040",
+          "#525252",
+          "#737373",
+          "#a3a3a3",
+          "#d4d4d4"
+        ]
+      },
+      "ink-soft": {
+        "role": "primary",
+        "displayName": "Ink Soft",
+        "canonical": "#171717",
+        "tonalRamp": [
+          "#0a0a0a",
+          "#171717",
+          "#262626",
+          "#404040",
+          "#525252",
+          "#737373",
+          "#a3a3a3",
+          "#d4d4d4"
+        ]
+      },
+      "mid-gray": {
+        "role": "neutral",
+        "displayName": "Mid Gray",
+        "canonical": "#666666",
+        "tonalRamp": [
+          "#171717",
+          "#262626",
+          "#404040",
+          "#525252",
+          "#666666",
+          "#737373",
+          "#a3a3a3",
+          "#d4d4d4"
+        ]
+      },
+      "faint-gray": {
+        "role": "neutral",
+        "displayName": "Faint Gray",
+        "canonical": "#6f6f6f",
+        "tonalRamp": [
+          "#171717",
+          "#262626",
+          "#404040",
+          "#525252",
+          "#6f6f6f",
+          "#8a8a8a",
+          "#a3a3a3",
+          "#d4d4d4"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#e5e5e5",
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#737373",
+          "#a3a3a3",
+          "#d4d4d4",
+          "#e5e5e5",
+          "#f5f5f5",
+          "#fafafa"
+        ]
+      },
+      "hairline-strong": {
+        "role": "neutral",
+        "displayName": "Hairline Strong",
+        "canonical": "#d4d4d4",
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#737373",
+          "#a3a3a3",
+          "#d4d4d4",
+          "#e5e5e5",
+          "#f5f5f5",
+          "#fafafa"
+        ]
+      },
+      "ember": {
+        "role": "primary",
+        "displayName": "Ember",
+        "canonical": "#e7000b",
+        "tonalRamp": [
+          "#450a0a",
+          "#7f1d1d",
+          "#991b1b",
+          "#be0009",
+          "#e7000b",
+          "#f87171",
+          "#fca5a5",
+          "#fee2e2"
+        ]
+      },
+      "ember-bright": {
+        "role": "neutral",
+        "displayName": "Ember Bright",
+        "canonical": "#ff7070",
+        "tonalRamp": [
+          "#7f1d1d",
+          "#991b1b",
+          "#be0009",
+          "#e7000b",
+          "#f87171",
+          "#ff7070",
+          "#fca5a5",
+          "#fee2e2"
+        ]
+      },
+      "terminal-bar": {
+        "role": "neutral",
+        "displayName": "Terminal Bar",
+        "canonical": "#171717",
+        "tonalRamp": [
+          "#0a0a0a",
+          "#171717",
+          "#212121",
+          "#262626",
+          "#404040",
+          "#737373",
+          "#a3a3a3",
+          "#d4d4d4"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Hero headlines only — one per page."
+      },
+      "heading": {
+        "displayName": "Heading",
+        "purpose": "Section titles and app page titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "All interface text, ledes, and form copy."
+      },
+      "label-mono": {
+        "displayName": "Label Mono",
+        "purpose": "Code, setting keys, measured labels, and statuses."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card-resting",
+        "value": "0 1px 2px rgba(10,10,10,0.04), 0 1px 3px rgba(10,10,10,0.06)",
+        "purpose": "Resting cards, always paired with the 1px hairline border."
+      },
+      {
+        "name": "lift",
+        "value": "0 24px 48px -24px rgba(10,10,10,0.25)",
+        "purpose": "Hero window and closing panel elevation."
+      },
+      {
+        "name": "soft",
+        "value": "0 1px 2px rgba(10,10,10,0.04), 0 4px 16px -4px rgba(10,10,10,0.08)",
+        "purpose": "Tailwind shadow-soft utility on raised surfaces."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-standard",
+        "value": "cubic-bezier(0.2, 0.7, 0.2, 1)",
+        "purpose": "Entrances, reveals, and state transitions across the landing."
+      },
+      {
+        "name": "diagnostic-swap",
+        "value": "cubic-bezier(0.2, 0.7, 0.2, 1)",
+        "purpose": "Doctor demo phase swap (opacity/translateY over 240ms)."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "lg",
+        "value": "1080px"
+      },
+      {
+        "name": "md",
+        "value": "900px"
+      },
+      {
+        "name": "section-stack",
+        "value": "760px"
+      },
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "xs",
+        "value": "380px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Black inversion on paper — the only primary-action treatment.",
+      "html": "<button class=\"ds-btn-primary\">Save settings</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; height: 54px; padding: 0 22px; border: 1px solid #0a0a0a; border-radius: 18px; background: #0a0a0a; color: #ffffff; font-family: Geist, system-ui, sans-serif; font-size: 14px; font-weight: 600; cursor: pointer; transition: background-color 0.15s ease, border-color 0.15s ease; } .ds-btn-primary:hover { background: #171717; border-color: #171717; } .ds-btn-primary:focus-visible { outline: 2px solid #0a0a0a; outline-offset: 3px; } .ds-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Paper fill with hairline-strong border for quiet accompanying actions.",
+      "html": "<button class=\"ds-btn-secondary\">Read the docs</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; height: 54px; padding: 0 22px; border: 1px solid #d4d4d4; border-radius: 18px; background: #ffffff; color: #0a0a0a; font-family: Geist, system-ui, sans-serif; font-size: 14px; font-weight: 600; cursor: pointer; transition: border-color 0.15s ease; } .ds-btn-secondary:hover { border-color: #0a0a0a; } .ds-btn-secondary:focus-visible { outline: 2px solid #0a0a0a; outline-offset: 3px; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Soft-fill 18px control; focus turns the border ink.",
+      "html": "<input class=\"ds-input\" type=\"text\" placeholder=\"Site name\" aria-label=\"Site name\">",
+      "css": ".ds-input { width: 100%; max-width: 480px; height: 44px; padding: 0 14px; border: 1px solid #e5e5e5; border-radius: 18px; background: #fafafa; color: #0a0a0a; font-family: Geist, system-ui, sans-serif; font-size: 14px; outline: none; transition: border-color 0.15s ease; } .ds-input::placeholder { color: #6f6f6f; } .ds-input:focus { border-color: #0a0a0a; } .ds-input:disabled { opacity: 0.5; }"
+    },
+    {
+      "name": "File Input with Preview",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Settings branding upload: preview tile, native file control, stored-path status. Uploads apply immediately; links are refused by the contract.",
+      "html": "<div class=\"ds-file\"><img class=\"ds-file-preview\" alt=\"\"><input class=\"ds-file-input\" type=\"file\" accept=\"image/png,image/jpeg,image/webp,image/gif\" aria-label=\"Site Logo (Light Mode)\"><small class=\"ds-file-status\">/api/settings/branding/logo-light/9f2c1e5a.webp</small></div>",
+      "css": ".ds-file { display: flex; flex-direction: column; gap: 8px; max-width: 480px; width: 100%; font-family: Geist, system-ui, sans-serif; } .ds-file-preview { width: 56px; height: 56px; object-fit: contain; border: 1px solid #e5e5e5; border-radius: 18px; background: #fafafa; padding: 6px; } .ds-file-input { width: 100%; padding: 10px 14px; border: 1px solid #e5e5e5; border-radius: 18px; background: #fafafa; color: #0a0a0a; font-size: 14px; cursor: pointer; } .ds-file-input:focus-visible { outline: 2px solid #0a0a0a; outline-offset: 3px; } .ds-file-status { font-size: 12px; color: #666666; overflow-wrap: anywhere; }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Paper surface on canvas, hairline border, 24px radius, resting stacked shadow.",
+      "html": "<section class=\"ds-card\"><h3>General &amp; Branding</h3><p>Site name, logos, favicon, language.</p></section>",
+      "css": ".ds-card { padding: 20px 24px; border: 1px solid #e5e5e5; border-radius: 24px; background: #ffffff; color: #0a0a0a; box-shadow: 0 1px 2px rgba(10,10,10,0.04), 0 1px 3px rgba(10,10,10,0.06); font-family: Geist, system-ui, sans-serif; } .ds-card h3 { margin: 0 0 6px; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; } .ds-card p { margin: 0; color: #666666; font-size: 14px; line-height: 1.6; }"
+    },
+    {
+      "name": "Navigation Link",
+      "kind": "nav",
+      "refersTo": "button-secondary",
+      "description": "Pill nav link inside the floating hairline header frame.",
+      "html": "<a class=\"ds-nav-link\" href=\"#why\">Why Nara</a>",
+      "css": ".ds-nav-link { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 18px; color: #666666; font-family: Geist, system-ui, sans-serif; font-size: 13px; font-weight: 600; text-decoration: none; transition: background-color 0.15s ease, color 0.15s ease; } .ds-nav-link:hover { background: #fafafa; color: #0a0a0a; } .ds-nav-link:focus-visible { outline: 2px solid #0a0a0a; outline-offset: 3px; }"
+    },
+    {
+      "name": "Terminal Window",
+      "kind": "custom",
+      "refersTo": "card",
+      "description": "Signature ink window (doctor demo): ink surface, soft bar, hairline dividers, monochrome code tokens.",
+      "html": "<figure class=\"ds-terminal\"><div class=\"ds-terminal-bar\"><span class=\"ds-terminal-dot\"></span><span class=\"ds-terminal-title\">acme / billing</span></div><div class=\"ds-terminal-body\"><code>import { getUser } from '@/features/users';</code></div></figure>",
+      "css": ".ds-terminal { margin: 0; overflow: hidden; border-radius: 24px; border: 1px solid #262626; background: #0a0a0a; color: #fafafa; box-shadow: 0 24px 48px -24px rgba(10,10,10,0.25); font-family: Geist, system-ui, sans-serif; } .ds-terminal-bar { display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 16px; border-bottom: 1px solid #262626; background: #171717; } .ds-terminal-dot { width: 10px; height: 10px; border-radius: 50%; background: #404040; } .ds-terminal-title { color: #a3a3a3; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; } .ds-terminal-body { padding: 20px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; line-height: 1.8; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Clinical Blueprint",
+    "overview": "Nara's interface is a monochromatic proof surface: pure neutral ground, hairline borders, and one black filled action carrying every primary decision. Color is withheld so the mechanism can be seen — the doctor demo, the settings forms, and the access tables read as instruments, not marketing. The system is pinned to the Refero \"Ui\" (shadcn/ui) world: canvas, soft, and paper surfaces stacked without chromatic interruption, with Ember red reserved exclusively for destructive and error states.\n\nDark mode inverts the same neutral ladder (canvas #0a0a0a, surface #171717, hairlines #262626) rather than introducing a second palette; the ink terminal surfaces stay black in both themes.",
+    "keyCharacteristics": [
+      "Achromatic by rule: neutrals plus one reserved error red, nothing else chromatic.",
+      "Hairline borders on every card and container; shadow never substitutes for the border.",
+      "Geist at weight 600 with tight tracking carries every display moment; JetBrains Mono appears only for code, keys, and measured labels.",
+      "Interactive elements are 18px-radius pills; containers are 24px cards. No other radius earns its place outside diagrams and avatars."
+    ],
+    "rules": [
+      {
+        "name": "The One Voice Rule",
+        "body": "Ink on Paper (#0a0a0a on #ffffff) is the only primary-action treatment; buttons invert, they never tint.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ember Rule",
+        "body": "#e7000b appears only where something can be wrong or destroyed. If red marks a good state, it is a defect.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do use Ink #0a0a0a on Paper #ffffff for every filled primary action — the dark inversion is the only primary treatment.",
+      "Do keep 18px radius on buttons, inputs, and badges and 24px on cards; let the hairline border define every container.",
+      "Do set display headlines in Geist 600 with -0.045em tracking at up to 3rem.",
+      "Do reserve #e7000b exclusively for destructive and error states, and pair it with text that names the problem and the recovery.",
+      "Do check muted text against Canvas, not only Paper: Mid Gray #666666 passes AA on both (5.3:1 / 5.7:1)."
+    ],
+    "donts": [
+      "Don't introduce chromatic brand colors beyond Ember — the monochromatic palette is the system.",
+      "Don't use border radii other than 18px (interactive) and 24px (containers) for controls and cards; avoid square corners.",
+      "Don't drop the 1px hairline on a card and let shadow alone define it.",
+      "Don't add kickers or eyebrows above headings, gradient text, glass decoration, or one-sided accent bars on rounded boxes.",
+      "Don't set meaningful small text in Faint Gray on Ink surfaces without checking contrast (dark faint is #8a8a8a for this reason)."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "b15254627e870a47097c9e8a946d394d1c82d88e0b95e124531af06f360a7465"
+  }
+}

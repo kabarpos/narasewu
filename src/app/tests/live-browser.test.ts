@@ -141,18 +141,22 @@ async function click(selector: string): Promise<void> {
 }
 
 async function settle(): Promise<void> {
-  let idleRounds = 0;
-  for (let round = 0; round < 20; round += 1) {
-    const hadPending = pending.size > 0;
-    if (hadPending) await Promise.allSettled([...pending]);
+  // Lazy route components load through dynamic imports, which settle on
+  // macrotasks a few idle rounds never outlast. The wait is condition-driven
+  // (a quiet DOM), not a fixed sleep; fake timers would stall the real
+  // dynamic-import loading this yields to.
+  let lastHtml = '';
+  let quietSince = Date.now();
+  for (let attempt = 0; attempt < 3000; attempt += 1) {
+    if (pending.size > 0) await Promise.allSettled([...pending]);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     await nextTick();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await nextTick();
-    if (!hadPending && pending.size === 0) {
-      idleRounds += 1;
-      if (idleRounds >= 2) break;
-    } else {
-      idleRounds = 0;
+    const html = container.innerHTML;
+    if (html !== lastHtml || pending.size > 0 || container.childElementCount === 0) {
+      lastHtml = html;
+      quietSince = Date.now();
+    } else if (Date.now() - quietSince >= 150) {
+      return;
     }
   }
 }
@@ -172,9 +176,9 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  application?.unmount();
   closeEventStreams();
   await settle();
+  application?.unmount();
   container.remove();
   tabCookie = '';
   await useAuthSession().refresh();

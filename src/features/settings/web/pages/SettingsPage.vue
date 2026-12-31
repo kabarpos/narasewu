@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import {
+  BRANDING_MAX_FILE_SIZE_MB,
   SETTING_DEFINITIONS,
   SETTING_GROUPS,
   SETTINGS_STALE_REVISION,
+  brandingVariantForSetting,
   type SettingDefinition,
   type SettingValue,
   type SettingsUpdateResponse,
@@ -11,6 +13,7 @@ import {
 } from '../../contract';
 import { createSettingsClient } from '../client';
 import type { SettingsWebHost } from '../host';
+import NaraSelect from '../../../../shared/ui/NaraSelect.vue';
 
 const props = defineProps<{ host: SettingsWebHost }>();
 const client = createSettingsClient({ csrf: props.host.csrf });
@@ -19,6 +22,8 @@ const entries = ref<StoredSetting[]>([]);
 const values = ref<Record<string, SettingValue>>({});
 const isLoading = ref(false);
 const isSaving = ref(false);
+const uploadingKey = ref('');
+const activeSectionId = ref('');
 const errorMessage = ref('');
 const successMessage = ref('');
 
@@ -44,6 +49,9 @@ async function load(): Promise<void> {
     const response = await client.listAdmin();
     if (!response.success) throw new Error(response.message || 'Unable to load settings');
     adopt(response.data.settings);
+    if (!sections.value.some((section) => section.id === activeSectionId.value)) {
+      activeSectionId.value = sections.value[0]?.id ?? '';
+    }
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : 'Unable to load settings';
   } finally {
@@ -61,6 +69,10 @@ function setValue(key: string, value: SettingValue): void {
 
 function textValue(event: Event): string {
   return (event.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value;
+}
+
+function selectOptions(field: SettingDefinition) {
+  return (field.options ?? []).map((option) => ({ value: option, label: option }));
 }
 
 async function save(): Promise<void> {
@@ -91,8 +103,34 @@ async function save(): Promise<void> {
 }
 
 function fieldHint(field: SettingDefinition): string {
-  if (field.type === 'file') return 'Absolute path (e.g. /images/logo.svg) or https URL.';
-  return '';
+  if (field.type !== 'file') return '';
+  const required = field.key === 'site.logo_light' || field.key === 'site.logo_dark' ? 'Required — both light and dark logos must be set. ' : '';
+  return `${required}Upload a PNG, JPEG, WebP or GIF (max ${BRANDING_MAX_FILE_SIZE_MB}MB). It is stored on this site; external links are not accepted.`;
+}
+
+async function uploadFile(field: SettingDefinition, event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  const variant = brandingVariantForSetting(field.key);
+  if (!file || !variant) return;
+  uploadingKey.value = field.key;
+  errorMessage.value = '';
+  successMessage.value = '';
+  try {
+    const response = await client.uploadBranding(variant, file);
+    if (!response.success) {
+      errorMessage.value = response.message;
+      return;
+    }
+    entries.value = entries.value.map((entry) => (entry.key === response.data.setting.key ? response.data.setting : entry));
+    values.value = { ...values.value, [response.data.setting.key]: response.data.setting.value };
+    successMessage.value = `${field.label} uploaded.`;
+  } catch {
+    errorMessage.value = 'Unable to upload file';
+  } finally {
+    uploadingKey.value = '';
+    input.value = '';
+  }
 }
 
 onMounted(() => {
@@ -111,8 +149,23 @@ onMounted(() => {
       <p v-if="errorMessage" class="settings-alert settings-alert--error" role="alert">{{ errorMessage }}</p>
       <p v-else-if="successMessage" class="settings-alert settings-alert--ok" role="status">{{ successMessage }}</p>
 
-      <div class="nara-page-body settings-groups">
-        <section v-for="section in sections" :key="section.id" class="settings-group">
+      <div class="settings-layout">
+        <nav class="settings-rail" aria-label="Settings sections">
+          <button
+            v-for="section in sections"
+            :key="section.id"
+            type="button"
+            role="tab"
+            class="settings-rail-link"
+            :class="{ 'is-active': section.id === activeSectionId }"
+            :aria-selected="section.id === activeSectionId"
+            @click="activeSectionId = section.id"
+          >
+            {{ section.label }}
+          </button>
+        </nav>
+        <div class="nara-page-body settings-groups">
+        <section v-for="section in sections" :key="section.id" v-show="section.id === activeSectionId" role="tabpanel" class="settings-group">
           <div class="settings-group-head">
             <h2>{{ section.label }}</h2>
             <span v-if="section.internal" class="settings-badge">Internal</span>
@@ -126,13 +179,25 @@ onMounted(() => {
             </div>
             <div class="settings-control">
               <input
-                v-if="field.type === 'string' || field.type === 'file'"
+                v-if="field.type === 'string'"
                 type="text"
                 class="settings-input"
                 :aria-label="field.label"
                 :value="String(values[field.key] ?? '')"
                 @input="setValue(field.key, textValue($event))"
               />
+              <div v-else-if="field.type === 'file'" class="settings-file">
+                <img v-if="values[field.key]" :src="String(values[field.key])" alt="" class="settings-file-preview" />
+                <input
+                  type="file"
+                  class="settings-input settings-file-input"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  :aria-label="field.label"
+                  :disabled="uploadingKey === field.key"
+                  @change="uploadFile(field, $event)"
+                />
+                <small class="settings-file-status">{{ uploadingKey === field.key ? 'Uploading…' : values[field.key] ? String(values[field.key]) : 'Not uploaded yet' }}</small>
+              </div>
               <textarea
                 v-else-if="field.type === 'textarea'"
                 rows="3"
@@ -141,15 +206,14 @@ onMounted(() => {
                 :value="String(values[field.key] ?? '')"
                 @input="setValue(field.key, textValue($event))"
               />
-              <select
+              <NaraSelect
                 v-else-if="field.type === 'select'"
-                class="settings-input settings-select"
+                class="settings-select-input"
                 :aria-label="field.label"
-                :value="String(values[field.key] ?? '')"
-                @change="setValue(field.key, textValue($event))"
-              >
-                <option v-for="option in field.options" :key="option" :value="option">{{ option }}</option>
-              </select>
+                :model-value="String(values[field.key] ?? '')"
+                :options="selectOptions(field)"
+                @update:model-value="(value) => setValue(field.key, String(value))"
+              />
               <input
                 v-else-if="field.type === 'number'"
                 type="number"
@@ -178,16 +242,12 @@ onMounted(() => {
             </div>
           </div>
         </section>
+        </div>
       </div>
 
-      <div class="settings-actionbar">
-        <p class="settings-actionbar-status" role="status">
-          {{ isLoading ? 'Loading settings…' : isSaving ? 'Saving…' : successMessage || 'Changes apply to the whole site.' }}
-        </p>
-        <button type="button" class="settings-primary" :disabled="isLoading || isSaving" @click="save">
-          {{ isSaving ? 'Saving…' : 'Save settings' }}
-        </button>
-      </div>
+      <button type="button" class="settings-primary" :disabled="isLoading || isSaving" @click="save">
+        {{ isSaving ? 'Saving…' : 'Save settings' }}
+      </button>
     </section>
   </main>
 </template>
@@ -197,7 +257,59 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  max-width: 1240px;
 }
+.settings-layout {
+  display: grid;
+  gap: 28px;
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  .settings-layout { grid-template-columns: 220px minmax(0, 1fr); }
+}
+.settings-rail {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 12px;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted-foreground) 60%, transparent) transparent;
+}
+.settings-rail::-webkit-scrollbar { height: 8px; }
+.settings-rail::-webkit-scrollbar-track {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted-foreground) 15%, transparent);
+}
+.settings-rail::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
+}
+.settings-rail::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--muted-foreground) 85%, transparent);
+}
+.settings-rail::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+@media (min-width: 1024px) {
+  .settings-rail { position: sticky; top: 24px; flex-direction: column; overflow-x: visible; padding-bottom: 0; }
+}
+.settings-rail-link {
+  flex: none;
+  padding: 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.settings-rail-link:hover { border-color: var(--primary); color: var(--primary); }
+.settings-rail-link.is-active { border-color: var(--nara-ink); background: var(--nara-ink); color: var(--nara-ink-fg); }
+.settings-rail-link.is-active:hover { color: var(--nara-ink-fg); }
+.settings-rail-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 .settings-groups {
   display: flex;
   flex-direction: column;
@@ -210,7 +322,7 @@ onMounted(() => {
   gap: 10px;
   padding: 12px 16px;
   border: 1px solid;
-  border-radius: 14px;
+  border-radius: 18px;
   font-size: 14px;
 }
 .settings-alert--error {
@@ -225,7 +337,7 @@ onMounted(() => {
 }
 .settings-group {
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 24px;
   background: var(--card);
   padding: 20px 24px 8px;
 }
@@ -294,7 +406,7 @@ onMounted(() => {
   height: 44px;
   padding: 0 14px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 18px;
   background: var(--background);
   color: var(--foreground);
   font-size: 14px;
@@ -312,8 +424,10 @@ onMounted(() => {
   line-height: 1.5;
   resize: vertical;
 }
-.settings-select {
-  text-transform: capitalize;
+.settings-select-input {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 480px;
 }
 .settings-number {
   max-width: 200px;
@@ -324,41 +438,42 @@ onMounted(() => {
   accent-color: var(--primary);
   cursor: pointer;
 }
+.settings-file {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 480px;
+  width: 100%;
+}
+.settings-file-preview {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--background);
+  padding: 6px;
+}
+.settings-file-input {
+  padding: 10px 14px;
+  height: auto;
+  cursor: pointer;
+}
+.settings-file-status {
+  font-size: 12px;
+  color: var(--nara-muted);
+  overflow-wrap: anywhere;
+}
 .settings-color {
   width: 52px;
   height: 44px;
   padding: 4px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 18px;
   background: var(--background);
   cursor: pointer;
 }
-.settings-actionbar {
-  position: sticky;
-  bottom: 16px;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 16px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--card);
-  box-shadow: var(--nara-shadow);
-}
-.settings-actionbar-status {
-  margin: 0;
-  font-size: 13.5px;
-  color: var(--nara-muted);
-}
-.settings-primary {
-  display: inline-flex;
-  flex: none;
-  height: 44px;
-  align-items: center;
-  padding: 0 20px;
-  border-radius: 13px;
+.settings-primary { display: inline-flex; flex: none; align-self: flex-end; height: 44px; align-items: center; padding: 0 20px; border-radius: 18px;
   background: var(--nara-ink-raised);
   color: var(--nara-ink-fg);
   font-size: 14px;

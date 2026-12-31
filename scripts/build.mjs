@@ -2,6 +2,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
+import vue from '@vitejs/plugin-vue';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cliRoot = path.join(projectRoot, 'src', 'cli');
@@ -116,6 +117,27 @@ async function buildCli() {
   }
 }
 
+async function buildSsr() {
+  await build({
+    configFile: false,
+    plugins: [vue({ template: { transformAssetUrls: { includeAbsolute: false } } })],
+    publicDir: false,
+    logLevel: 'warn',
+    resolve: { alias: sharedAliases },
+    build: {
+      ssr: path.join(projectRoot, 'src/app/entry-server.ts'),
+      outDir: path.join(projectRoot, 'build'),
+      emptyOutDir: false,
+      sourcemap: false,
+      minify: false,
+      reportCompressedSize: false,
+      rollupOptions: {
+        output: { format: 'es', entryFileNames: 'ssr.js' },
+      },
+    },
+  });
+}
+
 function copyDatabaseAssets() {
   const sourceRoot = path.join(projectRoot, 'src', 'features');
   const buildRoot = path.join(projectRoot, 'build', 'src', 'features');
@@ -138,6 +160,7 @@ await Promise.all([
   }),
   buildServer(),
   buildCli(),
+  buildSsr(),
 ]);
 
 copyDatabaseAssets();

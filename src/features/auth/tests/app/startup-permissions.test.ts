@@ -23,6 +23,10 @@ describe('application permissions', () => {
     );
     expect(slugs).toEqual([
       'activity.view',
+      'blog.create',
+      'blog.delete',
+      'blog.edit',
+      'blog.view',
       'roles.create',
       'roles.delete',
       'roles.edit',
@@ -43,6 +47,6 @@ describe('application permissions', () => {
            WHERE r.slug = 'admin'`,
         )
         .get(),
-    ).toEqual({ count: 12 });
+    ).toEqual({ count: 16 });
   });
 });

@@ -17,6 +17,7 @@ export const GUARANTEED_SHARED_MODULES: ReadonlySet<string> = new Set([
   'realtime',
   'security',
   'storage',
+  'ui',
 ]);
 
 export interface SharedModuleUse {
@@ -112,7 +113,7 @@ export function unguaranteedSharedUses(uses: readonly SharedModuleUse[]): Shared
 function entryExists(root: string, entry: string): boolean {
   const base = path.resolve(root, 'src', 'shared', ...entry.split('/'));
   const isFile = (file: string) => existsSync(file) && statSync(file).isFile();
-  return isFile(`${base}.ts`) || isFile(path.join(base, 'index.ts'));
+  return isFile(base) || isFile(`${base}.ts`) || isFile(path.join(base, 'index.ts'));
 }
 
 /**

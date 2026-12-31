@@ -133,10 +133,25 @@ async function startAuthenticatedAdmin(): Promise<void> {
 }
 
 async function settle(): Promise<void> {
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    if (pendingFetches.size > 0) await Promise.all([...pendingFetches]);
-    await Promise.resolve();
+  // Lazy route components load through dynamic imports, which settle on
+  // macrotasks the old microtask-only loop never yielded to. The wait is
+  // condition-driven (a quiet DOM), not a fixed sleep; fake timers would
+  // stall the real dynamic-import loading this yields to.
+  let lastHtml = '';
+  let quietSince = Date.now();
+  for (let attempt = 0; attempt < 3000; attempt += 1) {
+    if (pendingFetches.size > 0) {
+      await Promise.all([...pendingFetches]);
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     await nextTick();
+    const html = container.innerHTML;
+    if (html !== lastHtml || pendingFetches.size > 0 || container.childElementCount === 0) {
+      lastHtml = html;
+      quietSince = Date.now();
+    } else if (Date.now() - quietSince >= 150) {
+      return;
+    }
   }
 }
 
@@ -147,6 +162,7 @@ async function mountAt(path: string): Promise<void> {
   mountedApplication.mount(container);
   application = mountedApplication;
   await nextTick();
+  await settle();
 }
 
 function setInput(selector: string, value: string): void {

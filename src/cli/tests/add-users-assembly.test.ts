@@ -90,9 +90,12 @@ const FIXTURE_PACKAGE_JSON = `{
 `;
 
 // The guaranteed src/shared modules Users imports; every Nara application carries them.
-const SHARED_SUBSTRATE: Record<string, string> = Object.fromEntries(
-  ['database', 'realtime', 'realtime/browser', 'security', 'security/access', 'security/activity', 'security/codes', 'security/input', 'security/permissions', 'storage'].map((entry) => [`src/shared/${entry}.ts`, 'export {};\n']),
-);
+const SHARED_SUBSTRATE: Record<string, string> = {
+  ...Object.fromEntries(
+    ['database', 'realtime', 'realtime/browser', 'security', 'security/access', 'security/activity', 'security/codes', 'security/input', 'security/permissions', 'storage'].map((entry) => [`src/shared/${entry}.ts`, 'export {};\n']),
+  ),
+  'src/shared/ui/NaraSelect.vue': '<template><div /></template>\n',
+};
 
 function projectShell(fixture: string, options: { auth?: string; authWeb?: string; packageJson?: string } = {}): void {
   writeFiles(fixture, {

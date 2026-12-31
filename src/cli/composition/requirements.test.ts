@@ -478,6 +478,7 @@ describe('requirements metadata separation', () => {
       ...Object.fromEntries(
         ['database', 'realtime', 'realtime/browser', 'security', 'security/access', 'security/activity', 'security/codes', 'security/input', 'security/permissions', 'storage'].map((entry) => [`src/shared/${entry}.ts`, 'export {};\n']),
       ),
+      'src/shared/ui/NaraSelect.vue': '<template><div /></template>\n',
       'src/features/auth/index.ts': [
         "export const ADMIN_ROLE_SLUG = 'admin';",
         'export const createAccountWithRoles = (): unknown => ({});',

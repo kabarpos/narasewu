@@ -1,0 +1,14 @@
+import type { BlogAccess } from '../contract';
+import type { AccessRule } from '../../../shared/security/access';
+
+export interface BlogServerHost {
+  readonly sessionCookieName: string;
+  resolveActor(sessionToken: string | undefined): { id: string } | undefined;
+  /** The rule each capability requires; Blog enforces them through `allows`. */
+  readonly access: BlogAccess;
+  allows(actorId: string, rule: AccessRule): boolean;
+  /** Display name for a post author, resolved by the application binding (Auth owns accounts). */
+  resolveAuthorName?(authorId: string): string | null;
+  /** Called after a successful create/update/delete so the application can drop cached public pages for the slug. */
+  onPostChanged?(slug: string): void;
+}

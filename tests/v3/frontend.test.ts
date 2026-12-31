@@ -32,12 +32,40 @@ describe('Vue frontend shell', () => {
     document.documentElement.classList.remove('dark');
   });
 
+  async function settle(): Promise<void> {
+    // Lazy route components load through dynamic imports, which settle on
+    // macrotasks a plain nextTick never yielded to. The wait is
+    // condition-driven (content rendered and stable), not a fixed sleep;
+    // fake timers would stall the real dynamic-import loading this yields
+    // to. Stable rounds, not a silent DOM: the landing page animates.
+    let lastHtml = '';
+    let stableRounds = 0;
+    for (let attempt = 0; attempt < 100 && stableRounds < 2; attempt += 1) {
+      // Fake-timer tests install vi.useFakeTimers() before mounting; a real
+      // setTimeout would never fire there, so advance the fake clock instead.
+      if (vi.isFakeTimers()) {
+        await vi.advanceTimersByTimeAsync(1);
+      } else {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      }
+      await nextTick();
+      const html = container.innerHTML;
+      if (html === lastHtml && container.querySelector('h1, form')) {
+        stableRounds += 1;
+      } else {
+        stableRounds = 0;
+        lastHtml = html;
+      }
+    }
+  }
+
   async function mountAt(path: string): Promise<void> {
     await router.push(path);
     await router.isReady();
     app = createApp(App).use(router);
     app.mount(container);
     await nextTick();
+    await settle();
   }
 
   it('renders home and navigates to LoginPage without a document reload', async () => {
@@ -45,13 +73,12 @@ describe('Vue frontend shell', () => {
 
     const documentElement = document.documentElement;
     const homeElement = container.firstElementChild;
-    expect(container.querySelector('h1')?.textContent).toContain('Build by feature.');
+    expect(container.querySelector('h1')?.textContent).toContain('Ship your product.');
 
     const loginLink = container.querySelector('a[href="/login"]');
     expect(loginLink).not.toBeNull();
     loginLink?.click();
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    await nextTick();
+    await settle();
 
     expect(router.currentRoute.value.path).toBe('/login');
     expect(container.querySelector('h1')?.textContent).toContain('Welcome back');
@@ -84,8 +111,7 @@ describe('Vue frontend shell', () => {
     expect(window.localStorage.getItem('nara-theme')).toBe('dark');
 
     container.querySelector<HTMLAnchorElement>('a[href="/register"]')?.click();
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    await nextTick();
+    await settle();
     expect(router.currentRoute.value.name).toBe('register');
     expect(container.querySelector('h1')?.textContent).toContain('Create your account.');
     expect(container.querySelector('.nara-auth-theme')?.getAttribute('aria-label')).toBe('Use light mode');
@@ -114,29 +140,31 @@ describe('Vue frontend shell', () => {
     await mountAt('/');
 
     expect(container.querySelector('.hero-stack')?.textContent).toContain('TypeScript');
-    expect(container.querySelector('.hero-title')?.textContent).toContain('Prove every boundary.');
+    expect(container.querySelector('.hero-title')?.textContent).toContain('Prove every access.');
     for (const section of ['why', 'inside', 'workflow']) {
       expect(container.querySelector(`a[href="#${section}"]`)).not.toBeNull();
       expect(container.querySelector(`section[id="${section}"]`)).not.toBeNull();
     }
   });
 
-  it('shares one header frame between the landing page and the authenticated shell', async () => {
+  it('keeps the landing header and gives the authenticated shell a sidebar', async () => {
     await mountAt('/');
     const header = container.querySelector('.site-header');
-    expect(header?.classList.contains('site-header--landing')).toBe(true);
+    expect(header?.classList.contains('site-header--app')).toBe(false);
     expect(header?.querySelector('nav[aria-label="Primary navigation"]')?.classList.contains('site-header-nav')).toBe(true);
     expect(header?.querySelector('.site-header-cta')?.textContent).toContain('Sign in');
 
     const shell = readFileSync('src/app/layouts/AuthenticatedShell.vue', 'utf8');
-    expect(shell).toContain('<SiteHeader nav-label="Application navigation">');
-    const css = parse(readFileSync('src/app/layouts/SiteHeader.vue', 'utf8')).descriptor.styles[0]!.content;
-    // Narrow screens move the links to their own horizontally scrollable row.
-    expect(css).toMatch(/@media \(max-width: 900px\) \{[^@]*\.site-header-nav \{[^}]*grid-row: 2;[^}]*overflow-x: auto;/);
-    // The application's links start-align on wide screens, which sizes the row
-    // to its links. On a narrow screen it must fill the frame instead, or links
-    // wider than the frame push the page sideways rather than scroll.
-    expect(css).toMatch(/@media \(max-width: 900px\) \{[^@]*\.site-header--app \.site-header-nav \{[^}]*justify-self: stretch;/);
+    expect(shell).toContain('class="admin-sidebar"');
+    expect(shell).not.toContain('<SiteHeader');
+    const css = parse(shell).descriptor.styles[0]!.content;
+    // Narrow screens move the sidebar off-canvas behind the topbar menu button.
+    expect(css).toMatch(/@media \(max-width: 1023px\) \{[^@]*\.admin-sidebar \{[^}]*transform: translateX\(-105%\);/);
+    expect(css).toMatch(/\.admin-nav-link--active \{[^}]*background: var\(--nara-ink\);/);
+    const collapseAt = shell.indexOf('admin-collapse-btn');
+    expect(collapseAt).toBeGreaterThan(-1);
+    expect(collapseAt).toBeLessThan(shell.indexOf(':aria-label="themeLabel"'));
+    expect(css).toMatch(/\.admin-sidebar\.is-collapsed \{[^}]*width: 76px;/);
   });
 
   it('keeps the hero free of decorative artwork and badges', async () => {
@@ -186,12 +214,12 @@ describe('Vue frontend shell', () => {
   it('explains the feature model through a product example instead of floating architecture cards', async () => {
     await mountAt('/');
     const section = container.querySelector('#why');
-    expect(section?.querySelector('h2')?.textContent).toContain('One feature.');
+    expect(section?.querySelector('h2')?.textContent).toContain('Everything a feature needs.');
     expect(section?.querySelector('.feature-receipt')?.textContent).toContain('Studio membership');
     expect(section?.querySelectorAll('.feature-anatomy-list li')).toHaveLength(4);
     expect(section?.querySelectorAll('.feature-access')).toHaveLength(2);
     expect(section?.querySelector('.feature-showcase-thread')?.textContent).toContain('ONE FEATURE, TWO SIDES');
-    expect(section?.querySelector('.feature-anatomy-lead')?.textContent).toContain('invoice on the left');
+    expect(section?.querySelector('.feature-anatomy-lead')?.textContent).toContain('what users see');
     expect([...section!.querySelectorAll('.feature-access code')].map((item) => item.textContent)).toEqual(['index.ts', 'web/index.ts']);
     expect(section?.querySelector('.feature-folio')).toBeNull();
   });
@@ -236,7 +264,7 @@ describe('Vue frontend shell', () => {
     await mountAt('/');
     const section = container.querySelector('#principles');
     expect(section?.querySelector('.principles-stack-list')).toBeNull();
-    expect(section?.querySelector('.ecosystem-title')?.textContent).toContain('Own the architecture.');
+    expect(section?.querySelector('.ecosystem-title')?.textContent).toContain('Own your architecture.');
     expect(section?.querySelectorAll('.ecosystem-logo-entry')).toHaveLength(8);
     expect(section?.querySelectorAll('.ecosystem-footnotes > div')).toHaveLength(3);
     const logos = section?.querySelectorAll<HTMLImageElement>('.ecosystem-logo-mark img');
@@ -254,7 +282,7 @@ describe('Vue frontend shell', () => {
   it('shows four editorial principles without the former comparison table', async () => {
     await mountAt('/');
     const section = container.querySelector('#principles');
-    expect(section?.querySelector('.principles-manifesto-title')?.textContent).toContain('when to stop.');
+    expect(section?.querySelector('.principles-manifesto-title')?.textContent).toContain('where it counts.');
     expect(section?.querySelectorAll('.principles-reading .principle-row')).toHaveLength(4);
     expect(section?.querySelectorAll('.principle-detail')).toHaveLength(8);
     expect(section?.querySelector('.principles-ledger-head')).toBeNull();
@@ -280,49 +308,49 @@ describe('Vue frontend shell', () => {
     const heroPrompt = container.querySelector<HTMLElement>('.hero-command-prompt')!;
     const featureIndex = container.querySelector<HTMLElement>('.feature-anatomy-index')!;
     const workflowSignal = container.querySelector<HTMLElement>('.workflow-stage-dot')!;
-    const closingEyebrow = container.querySelector<HTMLElement>('.closing-eyebrow')!;
+    expect(container.querySelector('.closing-eyebrow')).toBeNull();
     const heroHeadlineAccent = container.querySelector<HTMLElement>('.hero-title-accent')!;
     const sectionHeadlineAccents = [...container.querySelectorAll<HTMLElement>('.section-title-accent')];
     const featureHeadingAccent = container.querySelector<HTMLElement>('.feature-heading-accent')!;
     const principlesHeadlineAccent = container.querySelector<HTMLElement>('.principles-manifesto-title em')!;
     const ecosystemHeadlineAccent = container.querySelector<HTMLElement>('.ecosystem-title span')!;
     expect(sectionHeadlineAccents).toHaveLength(3);
-    for (const node of [heroDiagnostic, featureShowcase, workflowCanvas, closingPanel, closingTitle, heroPrompt, featureIndex, workflowSignal, closingEyebrow, heroHeadlineAccent, ...sectionHeadlineAccents, featureHeadingAccent, principlesHeadlineAccent, ecosystemHeadlineAccent]) {
+    for (const node of [heroDiagnostic, featureShowcase, workflowCanvas, closingPanel, closingTitle, heroPrompt, featureIndex, workflowSignal, heroHeadlineAccent, ...sectionHeadlineAccents, featureHeadingAccent, principlesHeadlineAccent, ecosystemHeadlineAccent]) {
       node.setAttribute('data-v-theme-test', '');
     }
     try {
-      expect(getComputedStyle(landing).getPropertyValue('--nara-bg').trim()).toBe('#f6f5ef');
+      expect(getComputedStyle(landing).getPropertyValue('--nara-bg').trim()).toBe('#f5f5f5');
       container.querySelector<HTMLButtonElement>('.theme-button')?.click();
-      expect(getComputedStyle(landing).getPropertyValue('--nara-bg').trim()).toBe('#0d141d');
-      expect(getComputedStyle(landing).getPropertyValue('--nara-accent-strong').trim()).toBe('#83ddb0');
-      expect(getComputedStyle(landing).getPropertyValue('--nara-ink-accent').trim()).toBe('#a4e7c4');
-      expect(getComputedStyle(landing).getPropertyValue('--nara-signal').trim()).toBe('#83ddb0');
-      expect(getComputedStyle(heroDiagnostic).backgroundColor).toBe('rgb(52, 63, 76)');
-      expect(getComputedStyle(featureShowcase).backgroundColor).toBe('rgb(56, 68, 82)');
-      expect(getComputedStyle(workflowCanvas).backgroundColor).toBe('rgb(38, 52, 64)');
-      expect(getComputedStyle(closingPanel).getPropertyValue('--closing-bg').trim()).toBe('#f1f2f0');
-      expect(getComputedStyle(closingPanel).backgroundColor).toBe('rgb(241, 242, 240)');
-      expect(getComputedStyle(closingTitle).color).toBe('rgb(34, 44, 53)');
-      for (const node of [heroHeadlineAccent, ...sectionHeadlineAccents, featureHeadingAccent, principlesHeadlineAccent, ecosystemHeadlineAccent]) {
-        expect(['rgb(131, 221, 176)', 'var(--nara-accent-strong)']).toContain(getComputedStyle(node).color);
+      expect(getComputedStyle(landing).getPropertyValue('--nara-bg').trim()).toBe('#0a0a0a');
+      expect(getComputedStyle(landing).getPropertyValue('--nara-accent-strong').trim()).toBe('#ffffff');
+      expect(getComputedStyle(landing).getPropertyValue('--nara-ink-accent').trim()).toBe('#ffffff');
+      expect(getComputedStyle(landing).getPropertyValue('--nara-signal').trim()).toBe('#ffffff');
+      expect(getComputedStyle(heroDiagnostic).backgroundColor).toBe('rgb(33, 33, 33)');
+      expect(getComputedStyle(featureShowcase).backgroundColor).toBe('rgb(23, 23, 23)');
+      expect(getComputedStyle(workflowCanvas).backgroundColor).toBe('rgb(23, 23, 23)');
+      expect(getComputedStyle(closingPanel).getPropertyValue('--closing-bg').trim()).toBe('#ffffff');
+      expect(getComputedStyle(closingPanel).backgroundColor).toBe('rgb(255, 255, 255)');
+      expect(getComputedStyle(closingTitle).color).toBe('rgb(10, 10, 10)');
+      for (const node of [...sectionHeadlineAccents, featureHeadingAccent, principlesHeadlineAccent, ecosystemHeadlineAccent]) {
+        expect(['rgb(255, 255, 255)', 'var(--nara-accent-strong)']).toContain(getComputedStyle(node).color);
       }
+      expect(['rgb(163, 163, 163)', 'var(--nara-muted)']).toContain(getComputedStyle(heroHeadlineAccent).color);
       // Some test browser CSS engines return the unresolved token; its dark-mode
       // value is asserted above, and these checks confirm the correct consumers.
-      // The dark hero prompt shares the warm code-string tone of the review panel.
-      expect(getComputedStyle(heroPrompt).color).toBe('rgb(235, 222, 208)');
-      expect(['rgb(131, 221, 176)', 'var(--nara-signal)']).toContain(getComputedStyle(featureIndex).color);
+      // The dark hero prompt shares the ink-accent tone of the review panel.
+      expect(getComputedStyle(heroPrompt).color).toBe('rgb(255, 255, 255)');
+      expect(['rgb(255, 255, 255)', 'var(--nara-signal)']).toContain(getComputedStyle(featureIndex).color);
       // The test DOM does not always resolve custom-property backgrounds.
       // The compiled override and inherited token are both checked instead.
       expect(compiled.code).toContain('.dark .workflow-stage-dot');
       expect(compiled.code).toContain('background: var(--nara-signal)');
-      expect(['rgb(23, 109, 76)', 'var(--nara-signal-on-light)']).toContain(getComputedStyle(closingEyebrow).color);
       await nextTick();
       expect(container.querySelector('.theme-button')?.getAttribute('aria-label')).toBe('Use light mode');
       container.querySelector<HTMLButtonElement>('.theme-button')?.click();
-      expect(getComputedStyle(landing).getPropertyValue('--nara-bg').trim()).toBe('#f6f5ef');
+      expect(getComputedStyle(landing).getPropertyValue('--nara-bg').trim()).toBe('#f5f5f5');
       expect(getComputedStyle(closingTitle).color).toBe('rgb(255, 255, 255)');
-      expect(getComputedStyle(landing).getPropertyValue('--nara-accent-strong').trim()).toBe('#1f7a55');
-      expect(['rgb(31, 122, 85)', 'var(--nara-accent-strong)']).toContain(getComputedStyle(featureIndex).color);
+      expect(getComputedStyle(landing).getPropertyValue('--nara-accent-strong').trim()).toBe('#0a0a0a');
+      expect(['rgb(10, 10, 10)', 'var(--nara-accent-strong)']).toContain(getComputedStyle(featureIndex).color);
     } finally {
       style.remove();
     }
@@ -331,7 +359,7 @@ describe('Vue frontend shell', () => {
   it('keeps the closing invitation functional without the old banner', async () => {
     await mountAt('/');
     expect(container.querySelector('.final-section')).toBeNull();
-    expect(container.querySelector('#closing-title')?.textContent).toContain('Make it yours.');
+    expect(container.querySelector('#closing-title')?.textContent).toContain('Start with Nara.');
     const workshop = container.querySelector('.closing-workshop');
     expect(workshop?.textContent).toContain('FROM IDEA TO SOURCE');
     expect(workshop?.textContent).toContain('nara make feature billing');
@@ -351,12 +379,12 @@ describe('Vue frontend shell', () => {
     expect(container.querySelector('.closing-feedback')?.textContent).toContain('copied to clipboard');
   });
 
-  it('uses Jakarta Sans for display type and Manrope for landing body text', () => {
+  it('uses Geist for display type and landing body text', () => {
     const source = readFileSync('src/app/pages/HomePage.vue', 'utf8');
     const { descriptor } = parse(source);
     const css = descriptor.styles[0]!.content;
-    expect(css).toMatch(/\.landing-page\s*\{[^}]*font-family: 'Manrope'/);
-    expect(css).toMatch(/\.landing-display\s*\{[^}]*font-family: 'Plus Jakarta Sans'/);
+    expect(css).toMatch(/\.landing-page\s*\{[^}]*font-family: 'Geist'/);
+    expect(css).toMatch(/\.landing-display\s*\{[^}]*font-family: 'Geist'/);
     expect(source).toContain('class="hero-title landing-display"');
     expect(css).not.toContain('Georgia');
   });
