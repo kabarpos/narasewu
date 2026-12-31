@@ -1,5 +1,22 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import {
+  Activity,
+  Circle,
+  KeyRound,
+  LayoutDashboard,
+  LogOut,
+  Moon,
+  Newspaper,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings,
+  ShieldCheck,
+  Sun,
+  UserRound,
+  Users,
+  type LucideIcon,
+} from '@lucide/vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useAuthSession } from '../../features/auth/web';
 import { createSettingsClient } from '../../features/settings/web';
@@ -20,6 +37,21 @@ try {
 const collapseLabel = computed(() => (sidebarCollapsed.value ? 'Expand sidebar' : 'Collapse sidebar'));
 const user = computed(() => authSession.user.value);
 const links = computed(() => navigationLinks(router.options.routes, authSession.allows));
+
+const NAV_ICONS: Record<string, LucideIcon> = {
+  '/dashboard': LayoutDashboard,
+  '/profile': UserRound,
+  '/users': Users,
+  '/roles': ShieldCheck,
+  '/activity': Activity,
+  '/settings': Settings,
+  '/security': KeyRound,
+};
+
+function navIcon(link: { to: string }): LucideIcon {
+  if (link.to === '/manage/blog' || link.to.endsWith('/blog')) return Newspaper;
+  return NAV_ICONS[link.to] ?? Circle;
+}
 const homePath = computed(() => links.value[0]?.to ?? '/dashboard');
 const initials = computed(() => {
   const name = user.value?.name.trim() ?? '';
@@ -118,7 +150,8 @@ async function logout(): Promise<void> {
           :title="sidebarCollapsed ? link.label : undefined"
           @click="mobileOpen = false"
         >
-          {{ link.label }}
+          <component :is="navIcon(link)" class="admin-nav-icon" aria-hidden="true" />
+          <span class="admin-nav-label">{{ link.label }}</span>
         </RouterLink>
       </nav>
 
@@ -139,17 +172,17 @@ async function logout(): Promise<void> {
 
         <div class="admin-foot-actions">
           <button type="button" class="admin-foot-btn admin-collapse-btn" :aria-label="collapseLabel" :title="collapseLabel" :aria-expanded="!sidebarCollapsed" aria-controls="admin-sidebar" @click="toggleSidebar">
-            <svg v-if="sidebarCollapsed" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2" /><path d="M9 3v18M14 15l-3-3 3-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-            <svg v-else viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2" /><path d="M9 3v18M16 15l-3-3 3-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <PanelLeftOpen v-if="sidebarCollapsed" class="admin-foot-icon" aria-hidden="true" />
+            <PanelLeftClose v-else class="admin-foot-icon" aria-hidden="true" />
           </button>
 
           <button type="button" class="admin-foot-btn" :aria-label="themeLabel" :title="themeLabel" @click="toggleTheme">
-            <svg v-if="isDark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
-            <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <Sun v-if="isDark" class="admin-foot-icon" aria-hidden="true" />
+            <Moon v-else class="admin-foot-icon" aria-hidden="true" />
           </button>
 
           <button type="button" class="admin-foot-btn admin-foot-btn--danger" aria-label="Logout" title="Logout" :disabled="isLoggingOut" @click="logout">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /><path d="m16 17 5-5-5-5M21 12H9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <LogOut class="admin-foot-icon" aria-hidden="true" />
           </button>
         </div>
 
@@ -214,6 +247,9 @@ async function logout(): Promise<void> {
 .admin-brand-dot { color: var(--nara-faint); }
 .admin-nav { display: flex; flex-direction: column; gap: 4px; }
 .admin-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   padding: 11px 14px;
   border-radius: 18px;
   color: var(--nara-muted);
@@ -226,6 +262,7 @@ async function logout(): Promise<void> {
 .admin-nav-link:focus-visible { outline: 2px solid var(--nara-fg); outline-offset: 2px; }
 .admin-nav-link--active { background: var(--nara-ink); color: var(--nara-ink-fg); }
 .admin-nav-link--active:hover { background: var(--nara-ink); color: var(--nara-ink-fg); }
+.admin-nav-icon { width: 18px; height: 18px; flex: none; }
 .admin-foot {
   display: flex;
   flex-direction: column;
@@ -296,14 +333,18 @@ async function logout(): Promise<void> {
   .admin-sidebar.is-collapsed { width: 76px; padding: 22px 10px 16px; }
   .admin-sidebar.is-collapsed .admin-brand { justify-content: center; padding: 2px 0 18px; }
   .admin-sidebar.is-collapsed .admin-brand-word { display: none; }
-  .admin-sidebar.is-collapsed .admin-nav-link { height: 44px; padding: 0; font-size: 0; line-height: 44px; text-align: center; overflow: hidden; }
-  .admin-sidebar.is-collapsed .admin-nav-link::first-letter { font-size: 14px; font-weight: 600; }
+  .admin-sidebar.is-collapsed .admin-nav-link { justify-content: center; height: 44px; padding: 0; }
+  .admin-sidebar.is-collapsed .admin-nav-label { display: none; }
+  .admin-sidebar.is-collapsed .admin-nav-icon { width: 20px; height: 20px; }
   .admin-sidebar.is-collapsed .admin-user { justify-content: center; padding: 8px 0; }
   .admin-sidebar.is-collapsed .admin-user-meta,
   .admin-sidebar.is-collapsed .admin-user-chevron { display: none; }
-  .admin-sidebar.is-collapsed .admin-foot { padding: 6px 4px; }
-  .admin-sidebar.is-collapsed .admin-foot-divider { margin: 4px 2px; }
-  .admin-sidebar.is-collapsed .admin-foot-actions { flex-direction: column; padding: 6px 2px 8px; }
+  .admin-sidebar.is-collapsed .admin-foot { padding: 6px 2px 4px; border: 0; background: transparent; }
+  .admin-sidebar.is-collapsed .admin-foot-divider { margin: 4px 6px; }
+  .admin-sidebar.is-collapsed .admin-foot-actions { flex-direction: column; align-items: center; gap: 4px; padding: 6px 0 4px; }
+  .admin-sidebar.is-collapsed .admin-foot-btn { flex: none; width: 40px; height: 40px; border-color: transparent; background: transparent; }
+  .admin-sidebar.is-collapsed .admin-foot-btn:hover { background: var(--nara-surface-soft); }
+  .admin-sidebar.is-collapsed .admin-foot-btn--danger:hover { background: color-mix(in srgb, var(--nara-danger) 10%, transparent); }
   .admin-sidebar.is-collapsed .admin-logout-error { padding: 6px 2px 4px; text-align: center; overflow-wrap: anywhere; }
 }
 .admin-main { display: flex; min-width: 0; flex: 1; flex-direction: column; }
