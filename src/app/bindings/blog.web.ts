@@ -1,5 +1,5 @@
 import type { RouteRecordRaw } from 'vue-router';
-import { BlogAdminPage, BlogAuthorPage, BlogIndexPage, BlogPostPage, blogAccess, type BlogWebHost } from '../../features/blog/web';
+import { BlogAdminPage, BlogAuthorPage, BlogEditorPage, BlogIndexPage, BlogPostPage, blogAccess, type BlogWebHost } from '../../features/blog/web';
 import { MediaPicker } from '../../features/media/web';
 import { mediaWebHost } from './media.web';
 import { csrfHeaders, ensureCsrfToken } from '../../features/auth/web';
@@ -54,5 +54,19 @@ export default [
     component: BlogAdminPage,
     props: { host: blogWebHost },
     meta: { requiresAuth: true, requiresAccess: access.view, module: 'blog', nav: { label: 'Blog' } },
+  },
+  {
+    path: '/manage/blog/new',
+    name: 'blog-admin-new',
+    component: BlogEditorPage,
+    props: { host: blogWebHost },
+    meta: { requiresAuth: true, requiresAccess: access.view, module: 'blog' },
+  },
+  {
+    path: '/manage/blog/:id/edit',
+    name: 'blog-admin-edit',
+    component: BlogEditorPage,
+    props: { host: blogWebHost },
+    meta: { requiresAuth: true, requiresAccess: access.view, module: 'blog' },
   },
 ] satisfies RouteRecordRaw[];

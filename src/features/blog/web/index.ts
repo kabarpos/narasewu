@@ -9,3 +9,4 @@ export const BlogAuthorPage = defineAsyncComponent(() => import('./pages/BlogAut
 export const BlogIndexPage = defineAsyncComponent(() => import('./pages/BlogIndexPage.vue'));
 export const BlogPostPage = defineAsyncComponent(() => import('./pages/BlogPostPage.vue'));
 export const BlogAdminPage = defineAsyncComponent(() => import('./pages/BlogAdminPage.vue'));
+export const BlogEditorPage = defineAsyncComponent(() => import('./pages/BlogEditorPage.vue'));
