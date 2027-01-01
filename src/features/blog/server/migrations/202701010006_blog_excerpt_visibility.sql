@@ -1,0 +1,2 @@
+ALTER TABLE blog_posts ADD COLUMN show_excerpt INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE blog_post_revisions ADD COLUMN show_excerpt INTEGER NOT NULL DEFAULT 1;

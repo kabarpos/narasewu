@@ -632,4 +632,49 @@ describe('blog capability', () => {
     });
     expect(invalid.status).toBe(422);
   });
+
+  it('hides a disabled excerpt from public responses but keeps it for editors', async () => {
+    const admin = await signUp();
+    grantAdmin(admin.id);
+    const slug = uniqueSlug('hidden-excerpt');
+
+    const created = await authedRequest(admin, 'POST', '/api/blog', {
+      ...baseInput(slug),
+      excerpt: 'Secret summary text',
+      showExcerpt: false,
+      status: 'published',
+    });
+    expect(created.status).toBe(201);
+    const createdPost = ((await created.json()) as { data: { post: BlogPost } }).data.post;
+    expect(createdPost.excerpt).toBe('Secret summary text');
+
+    const publicPost = ((await (await app.request(`/api/blog/by-slug/${slug}`)).json()) as {
+      data: { post: BlogPost };
+    }).data.post;
+    expect(publicPost.showExcerpt).toBe(false);
+    expect(publicPost.excerpt).toBe('');
+
+    const publicList = ((await (await app.request('/api/blog?limit=50')).json()) as {
+      data: { posts: BlogPost[] };
+    }).data.posts.find((post) => post.slug === slug);
+    expect(publicList?.excerpt).toBe('');
+
+    const editorView = ((await (await authedRequest(admin, 'GET', `/api/blog/${createdPost.id}`)).json()) as {
+      data: { post: BlogPost };
+    }).data.post;
+    expect(editorView.excerpt).toBe('Secret summary text');
+
+    const shown = await authedRequest(admin, 'PUT', `/api/blog/${createdPost.id}`, {
+      ...baseInput(slug),
+      excerpt: 'Secret summary text',
+      showExcerpt: true,
+      status: 'published',
+      revision: createdPost.revision,
+    });
+    expect(shown.status).toBe(200);
+    const publicAgain = ((await (await app.request(`/api/blog/by-slug/${slug}`)).json()) as {
+      data: { post: BlogPost };
+    }).data.post;
+    expect(publicAgain.excerpt).toBe('Secret summary text');
+  });
 });

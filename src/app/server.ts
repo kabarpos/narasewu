@@ -137,6 +137,9 @@ const ROUTE_CSS_PREFIX: Record<string, string> = {
   'not-found': 'NotFoundPage-',
 };
 
+const maskHiddenExcerpt = <T extends { showExcerpt: boolean; excerpt: string }>(post: T): T =>
+  post.showExcerpt ? post : { ...post, excerpt: '' };
+
 const loadPublicData: PublicDataLoader = (routeName, slug, query) => {
   const settings = listPublicSettings() as Record<string, unknown>;
   const page = query?.page ?? 1;
@@ -144,7 +147,7 @@ const loadPublicData: PublicDataLoader = (routeName, slug, query) => {
     const result = listPosts({ page, limit: 12, status: 'published', q: query?.q || undefined });
     return {
       settings,
-      posts: result.posts,
+      posts: result.posts.map(maskHiddenExcerpt),
       page,
       totalPages: Math.max(1, Math.ceil(result.total / 12)),
       categories: listCategories(true),
@@ -156,7 +159,7 @@ const loadPublicData: PublicDataLoader = (routeName, slug, query) => {
     const result = listPosts({ page, limit: 12, status: 'published', categorySlug: query.categorySlug });
     return {
       settings,
-      posts: result.posts,
+      posts: result.posts.map(maskHiddenExcerpt),
       page,
       totalPages: Math.max(1, Math.ceil(result.total / 12)),
       archiveTitle: category.name,
@@ -168,7 +171,7 @@ const loadPublicData: PublicDataLoader = (routeName, slug, query) => {
     const result = listPosts({ page, limit: 12, status: 'published', tagSlug: query.tagSlug });
     return {
       settings,
-      posts: result.posts,
+      posts: result.posts.map(maskHiddenExcerpt),
       page,
       totalPages: Math.max(1, Math.ceil(result.total / 12)),
       archiveTitle: tag.name,
@@ -180,7 +183,7 @@ const loadPublicData: PublicDataLoader = (routeName, slug, query) => {
     const result = listPosts({ page, limit: 12, status: 'published', authorId: slug });
     return {
       settings,
-      posts: result.posts,
+      posts: result.posts.map(maskHiddenExcerpt),
       page,
       totalPages: Math.max(1, Math.ceil(result.total / 12)),
       archiveTitle: author.name,
@@ -189,7 +192,7 @@ const loadPublicData: PublicDataLoader = (routeName, slug, query) => {
   if (routeName === 'blog-post' && slug) {
     const post = getPostBySlug(slug);
     if (!post) return { settings, post: null };
-    const enriched = { ...post, authorName: findAccountById(post.authorId)?.name ?? null };
+    const enriched = { ...maskHiddenExcerpt(post), authorName: findAccountById(post.authorId)?.name ?? null };
     if (post.status !== 'published') return { settings, post: enriched };
     const adjacent = adjacentPosts(post);
     return {
@@ -469,7 +472,7 @@ app.get('/feed.xml', (context) => {
         `      <link>${escapeXml(link)}</link>`,
         `      <guid isPermaLink="true">${escapeXml(link)}</guid>`,
         `      <pubDate>${published}</pubDate>`,
-        `      <description>${escapeXml(post.excerpt)}</description>`,
+        `      <description>${escapeXml(post.showExcerpt ? post.excerpt : description)}</description>`,
         ...post.categories.map((category) => `      <category>${escapeXml(category.name)}</category>`),
         '    </item>',
       ].join('\n');

@@ -37,6 +37,7 @@ interface BlogPostRow {
   cover_media_id: string | null;
   cover_alt_text: string | null;
   sticky: number;
+  show_excerpt: number;
   revision: number;
   published_at: number | null;
   created_at: number;
@@ -44,7 +45,7 @@ interface BlogPostRow {
 }
 
 const POST_COLUMNS =
-  'p.id, p.slug, p.title, p.excerpt, p.body_json, p.status, p.seo_title, p.seo_description, p.author_id, p.cover_media_id, p.sticky, cover.alt_text AS cover_alt_text, p.revision, p.published_at, p.created_at, p.updated_at';
+  'p.id, p.slug, p.title, p.excerpt, p.show_excerpt, p.body_json, p.status, p.seo_title, p.seo_description, p.author_id, p.cover_media_id, p.sticky, cover.alt_text AS cover_alt_text, p.revision, p.published_at, p.created_at, p.updated_at';
 const POST_FROM = `FROM blog_posts p LEFT JOIN media_items cover ON cover.id = p.cover_media_id`;
 
 function blocksFrom(value: string): BlogBlock[] {
@@ -63,6 +64,7 @@ function fromRow(row: BlogPostRow): BlogPost {
     slug: row.slug,
     title: row.title,
     excerpt: row.excerpt,
+    showExcerpt: row.show_excerpt === 1,
     body: blocksFrom(row.body_json),
     status: row.status,
     seoTitle: row.seo_title,
@@ -128,6 +130,14 @@ function withTaxonomies(posts: BlogPost[]): BlogPost[] {
   }));
 }
 
+function stripInlineSyntax(text: string): string {
+  return text
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/[*_`]/g, '')
+    .trim();
+}
+
 function excerptFromBody(body: BlogBlock[]): string {
   let text = '';
   for (const block of body) {
@@ -144,7 +154,7 @@ function excerptFromBody(body: BlogBlock[]): string {
       break;
     }
   }
-  const trimmed = text.trim();
+  const trimmed = stripInlineSyntax(text);
   if (trimmed.length <= 200) return trimmed;
   const cut = trimmed.slice(0, 200);
   const lastSpace = cut.lastIndexOf(' ');
@@ -419,6 +429,7 @@ export function clonePost(id: string, actorId: string): BlogPost {
       seoDescription: source.seoDescription ?? undefined,
       coverMediaId: source.coverMediaId,
       sticky: source.sticky,
+      showExcerpt: source.showExcerpt,
       categoryIds: source.categories.map((category) => category.id),
       tagIds: source.tags.map((tag) => tag.id),
       scheduledAt: null,
@@ -494,6 +505,7 @@ interface SnapshotFields {
   coverMediaId: string | null;
   publishedAt: number | null;
   sticky: boolean;
+  showExcerpt: boolean;
   categoryIds: readonly string[];
   tagIds: readonly string[];
 }
@@ -503,8 +515,8 @@ function insertSnapshot(postId: string, revisionNo: number, fields: SnapshotFiel
     .prepare(
       `INSERT INTO blog_post_revisions
          (id, post_id, revision, title, slug, excerpt, body_json, status, seo_title, seo_description,
-          cover_media_id, sticky, published_at, category_ids_json, tag_ids_json, author_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          cover_media_id, sticky, show_excerpt, published_at, category_ids_json, tag_ids_json, author_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       randomUUID(),
@@ -519,6 +531,7 @@ function insertSnapshot(postId: string, revisionNo: number, fields: SnapshotFiel
       fields.seoDescription,
       fields.coverMediaId,
       fields.sticky ? 1 : 0,
+      fields.showExcerpt ? 1 : 0,
       fields.publishedAt,
       JSON.stringify([...fields.categoryIds]),
       JSON.stringify([...fields.tagIds]),
@@ -555,14 +568,15 @@ export function createPost(input: BlogPostCreateInput, authorId: string): Create
   const apply = db.transaction(() => {
     db.prepare(
       `INSERT INTO blog_posts
-         (id, slug, title, excerpt, body_json, status, seo_title, seo_description, author_id,
+         (id, slug, title, excerpt, show_excerpt, body_json, status, seo_title, seo_description, author_id,
           cover_media_id, sticky, revision, published_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
     ).run(
       id,
       input.slug,
       input.title,
       excerpt,
+      input.showExcerpt !== false ? 1 : 0,
       JSON.stringify(input.body),
       status,
       input.seoTitle ?? null,
@@ -589,6 +603,7 @@ export function createPost(input: BlogPostCreateInput, authorId: string): Create
         coverMediaId: input.coverMediaId ?? null,
         publishedAt,
         sticky: input.sticky,
+        showExcerpt: input.showExcerpt !== false,
         categoryIds: input.categoryIds,
         tagIds: input.tagIds,
       },
@@ -632,7 +647,7 @@ export function updatePost(id: string, input: BlogPostUpdateInput, editorId: str
     getDatabase()
       .prepare(
         `UPDATE blog_posts
-         SET slug = ?, title = ?, excerpt = ?, body_json = ?, status = ?, seo_title = ?, seo_description = ?,
+         SET slug = ?, title = ?, excerpt = ?, show_excerpt = ?, body_json = ?, status = ?, seo_title = ?, seo_description = ?,
              cover_media_id = ?, sticky = ?,
              revision = revision + 1, published_at = ?, updated_at = ?,
              autosave_json = NULL, autosave_at = NULL
@@ -642,6 +657,7 @@ export function updatePost(id: string, input: BlogPostUpdateInput, editorId: str
         edit.slug,
         edit.title,
         excerpt,
+        edit.showExcerpt !== false ? 1 : 0,
         JSON.stringify(edit.body),
         edit.status,
         edit.seoTitle ?? null,
@@ -667,6 +683,7 @@ export function updatePost(id: string, input: BlogPostUpdateInput, editorId: str
         coverMediaId: edit.coverMediaId ?? null,
         publishedAt,
         sticky: edit.sticky,
+        showExcerpt: edit.showExcerpt !== false,
         categoryIds: edit.categoryIds,
         tagIds: edit.tagIds,
       },
@@ -907,6 +924,7 @@ interface RevisionRow {
   seo_description: string | null;
   cover_media_id: string | null;
   sticky: number;
+  show_excerpt: number;
   published_at: number | null;
   category_ids_json: string;
   tag_ids_json: string;
@@ -943,6 +961,7 @@ function revisionDetailFromRow(row: RevisionRow): BlogRevisionDetail {
     title: row.title,
     slug: row.slug,
     excerpt: row.excerpt,
+    showExcerpt: row.show_excerpt === 1,
     body: blocksFrom(row.body_json),
     status: row.status,
     seoTitle: row.seo_title,
@@ -960,7 +979,7 @@ function revisionDetailFromRow(row: RevisionRow): BlogRevisionDetail {
 export function listRevisions(postId: string): BlogRevision[] {
   const rows = getDatabase()
     .prepare(
-      'SELECT id, revision, title, slug, excerpt, body_json, status, seo_title, seo_description, cover_media_id, sticky, published_at, category_ids_json, tag_ids_json, author_id, created_at FROM blog_post_revisions WHERE post_id = ? ORDER BY revision DESC',
+      'SELECT id, revision, title, slug, excerpt, body_json, status, seo_title, seo_description, cover_media_id, sticky, show_excerpt, published_at, category_ids_json, tag_ids_json, author_id, created_at FROM blog_post_revisions WHERE post_id = ? ORDER BY revision DESC',
     )
     .all(postId) as RevisionRow[];
   return rows.map(revisionFromRow);
@@ -969,7 +988,7 @@ export function listRevisions(postId: string): BlogRevision[] {
 export function getRevision(postId: string, revisionId: string): BlogRevisionDetail | undefined {
   const row = getDatabase()
     .prepare(
-      'SELECT id, revision, title, slug, excerpt, body_json, status, seo_title, seo_description, cover_media_id, sticky, published_at, category_ids_json, tag_ids_json, author_id, created_at FROM blog_post_revisions WHERE post_id = ? AND id = ?',
+      'SELECT id, revision, title, slug, excerpt, body_json, status, seo_title, seo_description, cover_media_id, sticky, show_excerpt, published_at, category_ids_json, tag_ids_json, author_id, created_at FROM blog_post_revisions WHERE post_id = ? AND id = ?',
     )
     .get(postId, revisionId) as RevisionRow | undefined;
   return row ? revisionDetailFromRow(row) : undefined;
@@ -992,7 +1011,7 @@ export function restoreRevision(
     if (!current) return { status: 'not-found' };
     const snapshotRow = getDatabase()
       .prepare(
-        'SELECT id, revision, title, slug, excerpt, body_json, status, seo_title, seo_description, cover_media_id, sticky, published_at, category_ids_json, tag_ids_json, author_id, created_at FROM blog_post_revisions WHERE post_id = ? AND id = ?',
+        'SELECT id, revision, title, slug, excerpt, body_json, status, seo_title, seo_description, cover_media_id, sticky, show_excerpt, published_at, category_ids_json, tag_ids_json, author_id, created_at FROM blog_post_revisions WHERE post_id = ? AND id = ?',
       )
       .get(postId, revisionId) as RevisionRow | undefined;
     if (!snapshotRow) return { status: 'not-found' };
@@ -1011,7 +1030,7 @@ export function restoreRevision(
     getDatabase()
       .prepare(
         `UPDATE blog_posts
-         SET slug = ?, title = ?, excerpt = ?, body_json = ?, status = ?, seo_title = ?, seo_description = ?,
+         SET slug = ?, title = ?, excerpt = ?, show_excerpt = ?, body_json = ?, status = ?, seo_title = ?, seo_description = ?,
              cover_media_id = ?, sticky = ?,
              revision = revision + 1, published_at = ?, updated_at = ?,
              autosave_json = NULL, autosave_at = NULL
@@ -1021,6 +1040,7 @@ export function restoreRevision(
         snapshot.slug,
         snapshot.title,
         snapshot.excerpt,
+        snapshot.showExcerpt ? 1 : 0,
         JSON.stringify(snapshot.body),
         snapshot.status,
         snapshot.seoTitle,
@@ -1046,6 +1066,7 @@ export function restoreRevision(
         coverMediaId: snapshot.coverMediaId,
         publishedAt,
         sticky: snapshot.sticky,
+        showExcerpt: snapshot.showExcerpt,
         categoryIds: snapshot.categoryIds,
         tagIds: snapshot.tagIds,
       },

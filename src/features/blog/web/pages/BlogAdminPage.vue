@@ -513,10 +513,10 @@ onUnmounted(() => {
   padding: 0 18px;
 }
 .blog-posts-headrow {
-  min-height: 38px;
+  min-height: 54px;
   border-radius: 17px 17px 0 0;
   background: var(--nara-surface-soft); border-bottom: 1px solid var(--nara-line);
-  color: var(--nara-faint); font-size: 11px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase;
+  color: var(--nara-faint); font-size: 12px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase;
 }
 .blog-posts-head-action { justify-self: end; }
 .blog-badge { justify-self: start; }

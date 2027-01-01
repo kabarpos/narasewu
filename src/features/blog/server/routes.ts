@@ -87,6 +87,9 @@ export function createBlogRoutes(host: BlogServerHost) {
     ...post,
     authorName: host.resolveAuthorName?.(post.authorId) ?? null,
   });
+  /** Excerpts the author hid never leave through a public response. */
+  const presentExcerpt = (post: BlogPost, privileged: boolean): BlogPost =>
+    privileged || post.showExcerpt ? post : { ...post, excerpt: '' };
   const coverUnavailable = (coverMediaId: string | null | undefined, actorId: string): boolean =>
     Boolean(coverMediaId) && !(host.coverMediaAvailable?.(coverMediaId as string, actorId) ?? false);
   const imageBlockError = (body: BlogBlock[], status: string, actorId: string): string | null => {
@@ -141,7 +144,7 @@ export function createBlogRoutes(host: BlogServerHost) {
       return context.json({
         success: true as const,
         message: 'OK',
-        data: { posts: result.posts.map(withAuthor), total: result.total, page: query.page, limit: query.limit },
+        data: { posts: result.posts.map((post) => withAuthor(presentExcerpt(post, privileged))), total: result.total, page: query.page, limit: query.limit },
       } satisfies BlogListSuccess);
     })
     .get('/by-slug/:slug', publicRoute, (context) => {
@@ -155,7 +158,7 @@ export function createBlogRoutes(host: BlogServerHost) {
       return context.json({
         success: true as const,
         message: 'OK',
-        data: { post: withAuthor(post) },
+        data: { post: withAuthor(presentExcerpt(post, privileged)) },
       } satisfies BlogPostSuccess);
     })
     .get('/by-slug/:slug/comments', publicRoute, (context) => {
@@ -247,7 +250,7 @@ export function createBlogRoutes(host: BlogServerHost) {
       return context.json({
         success: true as const,
         message: 'OK',
-        data: { posts: result.posts.map(withAuthor), total: result.total, page: query.page, limit: query.limit },
+        data: { posts: result.posts.map((post) => withAuthor(presentExcerpt(post, privileged))), total: result.total, page: query.page, limit: query.limit },
       } satisfies BlogListSuccess);
     })
     .get('/tag/:slug', publicRoute, queryInput(blogQuerySchema), (context) => {
@@ -266,7 +269,7 @@ export function createBlogRoutes(host: BlogServerHost) {
       return context.json({
         success: true as const,
         message: 'OK',
-        data: { posts: result.posts.map(withAuthor), total: result.total, page: query.page, limit: query.limit },
+        data: { posts: result.posts.map((post) => withAuthor(presentExcerpt(post, privileged))), total: result.total, page: query.page, limit: query.limit },
       } satisfies BlogListSuccess);
     })
     .get('/admin/categories', guard.allow(host.access.view), (context) =>
@@ -535,6 +538,7 @@ export function createBlogRoutes(host: BlogServerHost) {
             seoDescription: post.seoDescription ?? undefined,
             coverMediaId: post.coverMediaId,
             sticky: post.sticky,
+            showExcerpt: post.showExcerpt,
             categoryIds: post.categories.map((category) => category.id),
             tagIds: post.tags.map((tag) => tag.id),
             scheduledAt: null,

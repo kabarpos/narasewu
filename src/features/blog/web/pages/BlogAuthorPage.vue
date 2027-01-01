@@ -87,7 +87,7 @@ onMounted(() => {
               class="blog-card-cover"
             >
             <h2>{{ post.title }}</h2>
-            <p>{{ post.excerpt }}</p>
+            <p v-if="post.showExcerpt && post.excerpt">{{ post.excerpt }}</p>
           </RouterLink>
           <p class="blog-card-meta">
             <time>{{ dateLabel(post) }}</time>

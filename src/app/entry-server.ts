@@ -211,7 +211,7 @@ export async function renderPublicRoute(url: string, loadData: PublicDataLoader)
       const canonical = `${baseUrl}/blog/${post.slug}`;
       head = {
         title: post.seoTitle ?? post.title,
-        description: post.seoDescription ?? post.excerpt,
+        description: post.seoDescription || post.excerpt || seoDescription,
         canonical,
         lang,
         ogType: 'article',
@@ -220,7 +220,7 @@ export async function renderPublicRoute(url: string, loadData: PublicDataLoader)
         jsonLd: [
           blogPostingJsonLd({
             headline: post.title,
-            description: post.seoDescription ?? post.excerpt,
+            description: post.seoDescription || post.excerpt || seoDescription,
             canonical,
             publisherName: siteName,
             inLanguage: lang,

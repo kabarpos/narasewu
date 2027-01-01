@@ -5,6 +5,7 @@ import type { BlogPost, BlogPublicComment } from '../../contract';
 import { createBlogClient } from '../client';
 import type { BlogWebHost } from '../host';
 import { readingMinutes } from '../reading-time';
+import { renderInlineMarkdown } from '../markdown';
 import { initialBlogState, type BlogPostNavRef } from '../ssr';
 
 const props = defineProps<{ host?: BlogWebHost }>();
@@ -281,20 +282,20 @@ onMounted(() => {
 
         <div class="blog-body">
           <template v-for="(block, index) in post.body" :key="index">
-            <h2 v-if="block.type === 'heading'" :id="headingIds.get(index)">{{ block.text }}</h2>
+            <h2 v-if="block.type === 'heading'" :id="headingIds.get(index)" v-html="renderInlineMarkdown(block.text)"></h2>
             <ul v-else-if="block.type === 'list'">
-              <li v-for="(item, itemIndex) in block.items" :key="itemIndex">{{ item }}</li>
+              <li v-for="(item, itemIndex) in block.items" :key="itemIndex" v-html="renderInlineMarkdown(item)"></li>
             </ul>
             <section v-else-if="block.type === 'faq'" class="blog-faq">
-              <h2>{{ block.question }}</h2>
-              <p>{{ block.answer }}</p>
+              <h2 v-html="renderInlineMarkdown(block.question)"></h2>
+              <p v-html="renderInlineMarkdown(block.answer)"></p>
             </section>
             <figure v-else-if="block.type === 'image'" class="blog-image">
               <img :src="`/api/media/${block.mediaId}/medium`" :alt="block.alt" loading="lazy">
               <figcaption v-if="block.caption">{{ block.caption }}</figcaption>
             </figure>
             <blockquote v-else-if="block.type === 'quote'" class="blog-quote">
-              <p>{{ block.text }}</p>
+              <p v-html="renderInlineMarkdown(block.text)"></p>
               <cite v-if="block.cite">{{ block.cite }}</cite>
             </blockquote>
             <pre v-else-if="block.type === 'code'" class="blog-code" :data-language="block.language"><code>{{ block.code }}</code></pre>
@@ -330,7 +331,7 @@ onMounted(() => {
               <span class="blog-link-title">{{ block.title || block.url }}</span>
               <span class="blog-link-url">{{ block.url }}</span>
             </a>
-            <p v-else>{{ block.text }}</p>
+            <p v-else v-html="renderInlineMarkdown(block.text)"></p>
           </template>
         </div>
         <section v-if="relatedPosts.length > 0" class="blog-related">

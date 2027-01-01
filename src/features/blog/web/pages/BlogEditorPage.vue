@@ -1,7 +1,28 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import { ArrowDown, ArrowLeft, ArrowUp, Plus, Trash2 } from '@lucide/vue';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  Bold,
+  CircleHelp,
+  CodeXml,
+  Copy,
+  Heading1,
+  Image as ImageIcon,
+  Italic,
+  Link2,
+  List,
+  MonitorPlay,
+  Pilcrow,
+  Plus,
+  Quote,
+  Table,
+  Trash2,
+  Underline,
+  type LucideIcon,
+} from '@lucide/vue';
 import {
   BLOG_STALE_REVISION,
   type BlogAutosaveRecord,
@@ -15,6 +36,7 @@ import {
 } from '../../contract';
 import NaraSelect from '../../../../shared/ui/NaraSelect.vue';
 import { createBlogClient } from '../client';
+import { blocksToMarkdown, markdownToBlocks, renderInlineMarkdown } from '../markdown';
 import { createMediaClient } from '../../../media/web';
 import type { MediaItem } from '../../../media';
 import type { BlogWebHost } from '../host';
@@ -32,6 +54,23 @@ const editingId = ref<string | null>(null);
 const editingRevision = ref(1);
 const slugTouched = ref(false);
 const showAddMenu = ref(false);
+const editorMode = ref<'visual' | 'markdown'>('visual');
+const markdownText = ref('');
+
+function setEditorMode(mode: 'visual' | 'markdown'): void {
+  if (mode === editorMode.value) return;
+  if (mode === 'markdown') {
+    markdownText.value = blocksToMarkdown(blocks.value);
+  } else {
+    blocks.value = markdownToBlocks(markdownText.value);
+    void loadMediaPreviews(blocks.value);
+  }
+  editorMode.value = mode;
+}
+
+const markdownPreviewBlocks = computed(() =>
+  editorMode.value === 'markdown' ? markdownToBlocks(markdownText.value) : [],
+);
 
 const statusOptions: Array<{ value: BlogStatus; label: string }> = [
   { value: 'draft', label: 'Draft' },
@@ -80,6 +119,195 @@ function addBlock(kind: BlogBlock['type']): void {
 
 function removeBlock(index: number): void {
   blocks.value.splice(index, 1);
+}
+
+const BLOCK_ICONS: Record<BlogBlock['type'], LucideIcon> = {
+  paragraph: Pilcrow,
+  heading: Heading1,
+  list: List,
+  faq: CircleHelp,
+  image: ImageIcon,
+  quote: Quote,
+  code: CodeXml,
+  table: Table,
+  link: Link2,
+  embed: MonitorPlay,
+};
+const BLOCK_DESCRIPTIONS: Record<BlogBlock['type'], string> = {
+  paragraph: 'Plain text paragraph',
+  heading: 'Section heading',
+  list: 'Bulleted list, one item per line',
+  faq: 'Question and answer pair',
+  image: 'Picture from the media library',
+  quote: 'Pull quote with optional cite',
+  code: 'Code snippet with optional language',
+  table: 'Table with header row',
+  link: 'External link card',
+  embed: 'YouTube or Vimeo video',
+};
+
+const focusedBlockIndex = ref(0);
+const slashHighlight = ref(0);
+
+async function focusBlock(index: number, cursor: 'start' | 'end' = 'start'): Promise<void> {
+  await nextTick();
+  const control = document.querySelectorAll('.doc-block')[index]?.querySelector('textarea, input');
+  if (!(control instanceof HTMLTextAreaElement) && !(control instanceof HTMLInputElement)) return;
+  control.focus();
+  try {
+    const position = cursor === 'end' ? control.value.length : 0;
+    control.setSelectionRange(position, position);
+  } catch {
+    // Some input types reject selection ranges; focus alone still lands correctly.
+  }
+}
+
+function insertBlock(kind: BlogBlock['type']): void {
+  const at = Math.min(focusedBlockIndex.value + 1, blocks.value.length);
+  blocks.value.splice(at, 0, BLOCK_FACTORIES[kind]());
+  void focusBlock(at);
+}
+
+function duplicateBlock(index: number): void {
+  const block = blocks.value[index];
+  if (!block) return;
+  blocks.value.splice(index + 1, 0, cloneBlocks([block])[0]!);
+  void focusBlock(index + 1);
+}
+
+function slashQueryFor(index: number): string | null {
+  const block = blocks.value[index];
+  if (!block || block.type !== 'paragraph') return null;
+  if (!block.text.startsWith('/') || block.text.includes(' ') || block.text.includes('\n')) return null;
+  return block.text.slice(1);
+}
+
+function slashFilteredKinds(query: string): BlogBlock['type'][] {
+  const needle = query.toLowerCase();
+  return BLOCK_KINDS.filter((kind) => BLOCK_LABELS[kind].toLowerCase().includes(needle));
+}
+
+function selectSlashBlock(index: number, kind: BlogBlock['type']): void {
+  blocks.value.splice(index, 1, BLOCK_FACTORIES[kind]());
+  slashHighlight.value = 0;
+  void focusBlock(index);
+}
+
+function onParagraphKeydown(event: KeyboardEvent, index: number): void {
+  const block = blocks.value[index];
+  if (!block || block.type !== 'paragraph') return;
+  const query = slashQueryFor(index);
+  const filtered = query === null ? [] : slashFilteredKinds(query);
+  if (query !== null && filtered.length > 0) {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const delta = event.key === 'ArrowDown' ? 1 : -1;
+      slashHighlight.value = (slashHighlight.value + delta + filtered.length) % filtered.length;
+      return;
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      selectSlashBlock(index, filtered[slashHighlight.value] ?? filtered[0]!);
+      return;
+    }
+    if (event.key === 'Escape') {
+      block.text = '';
+      slashHighlight.value = 0;
+      return;
+    }
+  }
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault();
+    const target = event.target as HTMLTextAreaElement;
+    const start = target.selectionStart ?? block.text.length;
+    const after = block.text.slice(start);
+    block.text = block.text.slice(0, start);
+    blocks.value.splice(index + 1, 0, { type: 'paragraph', text: after });
+    void focusBlock(index + 1);
+  }
+}
+
+const formatTarget = ref<HTMLTextAreaElement | HTMLInputElement | null>(null);
+
+function onEditorFocusIn(event: FocusEvent): void {
+  const target = event.target;
+  if (target instanceof HTMLTextAreaElement) {
+    formatTarget.value = target;
+  } else if (
+    target instanceof HTMLInputElement &&
+    ['text', 'search', 'url', 'email', ''].includes(target.type)
+  ) {
+    formatTarget.value = target;
+  }
+}
+
+function wrapSelection(left: string, right: string, fallback: string): void {
+  const el = formatTarget.value;
+  if (!el || el.selectionStart === null || el.selectionEnd === null) return;
+  const start = el.selectionStart;
+  const end = el.selectionEnd;
+  const selected = el.value.slice(start, end) || fallback;
+  const nextValue = el.value.slice(0, start) + left + selected + right + el.value.slice(end);
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')?.set;
+  if (setter) setter.call(el, nextValue);
+  else el.value = nextValue;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.focus();
+  try {
+    el.setSelectionRange(start + left.length, start + left.length + selected.length);
+  } catch {
+    // Selection ranges are unavailable on some input types; the text is still applied.
+  }
+}
+
+function applyFormat(kind: 'bold' | 'italic' | 'underline' | 'code'): void {
+  if (kind === 'bold') wrapSelection('**', '**', 'bold text');
+  else if (kind === 'italic') wrapSelection('*', '*', 'italic text');
+  else if (kind === 'underline') wrapSelection('++', '++', 'underlined text');
+  else wrapSelection('`', '`', 'code');
+}
+
+function applyLink(): void {
+  const el = formatTarget.value;
+  if (!el || el.selectionStart === null || el.selectionEnd === null) return;
+  const url = window.prompt('Link URL', 'https://');
+  if (!url) return;
+  const start = el.selectionStart;
+  const selected = el.value.slice(start, el.selectionEnd) || 'link text';
+  const replacement = `[${selected}](${url})`;
+  const nextValue = el.value.slice(0, start) + replacement + el.value.slice(el.selectionEnd);
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')?.set;
+  if (setter) setter.call(el, nextValue);
+  else el.value = nextValue;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.focus();
+  try {
+    el.setSelectionRange(start + 1, start + 1 + selected.length);
+  } catch {
+    // See wrapSelection.
+  }
+}
+
+function onEditorKeydown(event: KeyboardEvent): void {
+  if (!event.ctrlKey && !event.metaKey) return;
+  const key = event.key.toLowerCase();
+  if (key === 'b') {
+    event.preventDefault();
+    applyFormat('bold');
+  } else if (key === 'i') {
+    event.preventDefault();
+    applyFormat('italic');
+  } else if (key === 'u') {
+    event.preventDefault();
+    applyFormat('underline');
+  }
+}
+
+function onHeadingKeydown(event: KeyboardEvent, index: number): void {
+  if (event.key !== 'Enter' || event.shiftKey) return;
+  event.preventDefault();
+  blocks.value.splice(index + 1, 0, { type: 'paragraph', text: '' });
+  void focusBlock(index + 1);
 }
 
 function moveBlock(index: number, direction: -1 | 1): void {
@@ -140,6 +368,7 @@ const form = reactive({
   title: '',
   slug: '',
   excerpt: '',
+  showExcerpt: true,
   status: 'draft' as BlogStatus,
   seoTitle: '',
   seoDescription: '',
@@ -187,7 +416,10 @@ function currentFields() {
     title: form.title.trim(),
     slug: form.slug.trim(),
     excerpt: form.excerpt.trim(),
-    body: cloneBlocks(blocks.value).map((block) =>
+    showExcerpt: form.showExcerpt,
+    body: cloneBlocks(
+      editorMode.value === 'markdown' ? markdownToBlocks(markdownText.value) : blocks.value,
+    ).map((block) =>
       block.type === 'list' ? { ...block, items: block.items.map((item) => item.trim()).filter(Boolean) } : block,
     ),
     status: form.status,
@@ -251,6 +483,7 @@ function startEdit(post: BlogPost): void {
   form.title = post.title;
   form.slug = post.slug;
   form.excerpt = post.excerpt;
+  form.showExcerpt = post.showExcerpt;
   blocks.value = cloneBlocks(post.body);
   void loadMediaPreviews(post.body);
   form.status = post.status;
@@ -383,7 +616,7 @@ async function runAutosave(): Promise<void> {
   }
 }
 
-watch([form, blocks], () => {
+watch([form, blocks, markdownText], () => {
   if (!editingId.value) return;
   clearTimeout(autosaveTimer);
   autosaveTimer = setTimeout(() => {
@@ -397,8 +630,10 @@ function applyAutosave(): void {
   form.title = record.title;
   form.slug = record.slug;
   form.excerpt = record.excerpt;
+  form.showExcerpt = record.showExcerpt;
   blocks.value = cloneBlocks(record.body);
-  void loadMediaPreviews(record.body);
+  if (editorMode.value === 'markdown') markdownText.value = blocksToMarkdown(blocks.value);
+  void loadMediaPreviews(blocks.value);
   form.status = record.status;
   form.seoTitle = record.seoTitle ?? '';
   form.seoDescription = record.seoDescription ?? '';
@@ -470,7 +705,7 @@ onMounted(() => {
         </div>
 
         <div class="blog-editor-layout">
-          <div class="blog-editor-main">
+          <div class="blog-editor-main" @focusin="onEditorFocusIn" @keydown="onEditorKeydown">
             <input
               v-model="form.title"
               type="text"
@@ -496,14 +731,136 @@ onMounted(() => {
               v-model="form.excerpt"
               rows="2"
               maxlength="500"
-              placeholder="Excerpt — leave blank to auto-fill from the first paragraph"
+              :disabled="!form.showExcerpt"
+              placeholder="Short summary for blog cards and search results — leave blank to auto-fill from the first paragraph"
               aria-label="Excerpt"
               class="blog-editor-excerpt"
             ></textarea>
+            <div class="blog-excerpt-row">
+              <label class="blog-check">
+                <input v-model="form.showExcerpt" type="checkbox">
+                Show excerpt publicly
+              </label>
+              <span class="blog-excerpt-hint">
+                {{ form.showExcerpt ? 'Leave blank to auto-generate from the first paragraph on save.' : 'Hidden from public pages, blog cards, search results, feeds, and the public API.' }}
+              </span>
+            </div>
 
-            <div class="doc-blocks">
-              <div v-for="(block, index) in blocks" :key="index" class="doc-block">
+            <div class="blog-fmtbar" role="toolbar" aria-label="Text formatting">
+              <button type="button" class="blog-fmt-btn" aria-label="Bold" title="Bold (Ctrl+B)" @click="applyFormat('bold')">
+                <Bold aria-hidden="true" />
+              </button>
+              <button type="button" class="blog-fmt-btn" aria-label="Italic" title="Italic (Ctrl+I)" @click="applyFormat('italic')">
+                <Italic aria-hidden="true" />
+              </button>
+              <button type="button" class="blog-fmt-btn" aria-label="Underline" title="Underline (Ctrl+U)" @click="applyFormat('underline')">
+                <Underline aria-hidden="true" />
+              </button>
+              <button type="button" class="blog-fmt-btn" aria-label="Inline code" title="Inline code" @click="applyFormat('code')">
+                <CodeXml aria-hidden="true" />
+              </button>
+              <button type="button" class="blog-fmt-btn" aria-label="Insert link" title="Insert link" @click="applyLink">
+                <Link2 aria-hidden="true" />
+              </button>
+              <span class="blog-fmt-hint">Select text, then format — or use Ctrl+B / Ctrl+I / Ctrl+U</span>
+            </div>
+
+            <div class="blog-editor-mode" role="group" aria-label="Editor mode">
+              <button
+                type="button"
+                :aria-pressed="editorMode === 'visual'"
+                :class="{ 'blog-editor-mode-btn--active': editorMode === 'visual' }"
+                @click="setEditorMode('visual')"
+              >
+                Visual
+              </button>
+              <button
+                type="button"
+                :aria-pressed="editorMode === 'markdown'"
+                :class="{ 'blog-editor-mode-btn--active': editorMode === 'markdown' }"
+                @click="setEditorMode('markdown')"
+              >
+                Markdown
+              </button>
+            </div>
+
+            <div v-if="editorMode === 'markdown'" class="doc-md">
+              <textarea
+                v-model="markdownText"
+                rows="16"
+                class="doc-md-input"
+                aria-label="Markdown content"
+                placeholder="Write in Markdown…"
+              ></textarea>
+              <p class="doc-md-hint">
+                Supports ## headings · ### + paragraph FAQ · - lists · &gt; quotes · ``` code · | tables | · ![alt](/api/media/ID/medium) images · lone link lines · lone YouTube/Vimeo URLs. Inline: **bold**, *italic*, `code`, [links](https://…).
+              </p>
+              <div class="doc-md-preview">
+                <span class="doc-md-preview-label">Preview</span>
+                <template v-for="(block, index) in markdownPreviewBlocks" :key="index">
+                  <h3 v-if="block.type === 'heading'" v-html="renderInlineMarkdown(block.text)"></h3>
+                  <ul v-else-if="block.type === 'list'">
+                    <li v-for="(item, itemIndex) in block.items" :key="itemIndex" v-html="renderInlineMarkdown(item)"></li>
+                  </ul>
+                  <div v-else-if="block.type === 'faq'" class="doc-md-faq">
+                    <h4 v-html="renderInlineMarkdown(block.question)"></h4>
+                    <p v-html="renderInlineMarkdown(block.answer)"></p>
+                  </div>
+                  <img
+                    v-else-if="block.type === 'image'"
+                    :src="`/api/media/${block.mediaId}/medium`"
+                    :alt="block.alt"
+                    class="doc-md-preview-image"
+                  >
+                  <blockquote v-else-if="block.type === 'quote'" class="doc-md-quote">
+                    <p v-html="renderInlineMarkdown(block.text)"></p>
+                    <cite v-if="block.cite">{{ block.cite }}</cite>
+                  </blockquote>
+                  <pre v-else-if="block.type === 'code'" class="doc-md-code"><code>{{ block.code }}</code></pre>
+                  <div v-else-if="block.type === 'table'" class="doc-md-tablewrap">
+                    <table>
+                      <thead>
+                        <tr><th v-for="(header, headerIndex) in block.headers" :key="headerIndex">{{ header }}</th></tr>
+                      </thead>
+                      <tbody>
+                        <tr v-for="(row, rowIndex) in block.rows" :key="rowIndex">
+                          <td v-for="(cell, cellIndex) in row" :key="cellIndex">{{ cell }}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <a v-else-if="block.type === 'link'" :href="block.url" target="_blank" rel="noopener noreferrer" class="doc-md-link">
+                    {{ block.title || block.url }}
+                  </a>
+                  <a v-else-if="block.type === 'embed'" :href="block.url" target="_blank" rel="noopener noreferrer" class="doc-md-link">
+                    {{ block.title || block.url }}
+                  </a>
+                  <p v-else v-html="renderInlineMarkdown(block.text)"></p>
+                </template>
+              </div>
+            </div>
+
+            <div v-else class="doc-blocks">
+              <div class="blog-insertbar" role="toolbar" aria-label="Insert block">
+                <button
+                  v-for="kind in BLOCK_KINDS"
+                  :key="kind"
+                  type="button"
+                  class="blog-btn blog-btn--sm"
+                  :aria-label="`Insert ${BLOCK_LABELS[kind]} after current block`"
+                  @click="insertBlock(kind)"
+                >
+                  <component :is="BLOCK_ICONS[kind]" aria-hidden="true" /> {{ BLOCK_LABELS[kind] }}
+                </button>
+              </div>
+              <p class="blog-insert-hint">
+                Tips: Enter starts a new paragraph · type <code>/</code> in an empty paragraph for the block menu · Tab moves between blocks
+              </p>
+              <div v-for="(block, index) in blocks" :key="index" class="doc-block" @focusin="focusedBlockIndex = index">
                 <div class="doc-block-tools">
+                  <button type="button" :aria-label="`Duplicate ${BLOCK_LABELS[block.type]} block`" @click="duplicateBlock(index)">
+                    <Copy aria-hidden="true" />
+                  </button>
                   <button type="button" :disabled="index === 0" :aria-label="`Move ${BLOCK_LABELS[block.type]} block up`" @click="moveBlock(index, -1)">
                     <ArrowUp aria-hidden="true" />
                   </button>
@@ -516,8 +873,38 @@ onMounted(() => {
                 </div>
                 <span class="doc-block-type">{{ BLOCK_LABELS[block.type] }}</span>
 
-                <textarea v-if="block.type === 'paragraph'" v-model="block.text" rows="3" placeholder="Write a paragraph…"></textarea>
-                <input v-else-if="block.type === 'heading'" v-model="block.text" type="text" placeholder="Heading" class="doc-heading-input">
+                <textarea
+                  v-if="block.type === 'paragraph'"
+                  v-model="block.text"
+                  rows="3"
+                  placeholder="Write a paragraph… or type / for blocks"
+                  @keydown="onParagraphKeydown($event, index)"
+                ></textarea>
+                <div
+                  v-if="block.type === 'paragraph' && slashQueryFor(index) !== null"
+                  class="doc-slash-menu"
+                  role="menu"
+                  aria-label="Insert block"
+                >
+                  <button
+                    v-for="(kind, kindIndex) in slashFilteredKinds(slashQueryFor(index) ?? '')"
+                    :key="kind"
+                    type="button"
+                    role="menuitem"
+                    class="doc-slash-item"
+                    :class="{ 'doc-slash-item--active': kindIndex === slashHighlight }"
+                    @mousedown.prevent="selectSlashBlock(index, kind)"
+                    @mouseenter="slashHighlight = kindIndex"
+                  >
+                    <component :is="BLOCK_ICONS[kind]" aria-hidden="true" />
+                    <span class="doc-slash-text">
+                      <strong>{{ BLOCK_LABELS[kind] }}</strong>
+                      <small>{{ BLOCK_DESCRIPTIONS[kind] }}</small>
+                    </span>
+                  </button>
+                  <p v-if="slashFilteredKinds(slashQueryFor(index) ?? '').length === 0" class="doc-slash-empty">No matching block</p>
+                </div>
+                <input v-else-if="block.type === 'heading'" v-model="block.text" type="text" placeholder="Heading" class="doc-heading-input" @keydown="onHeadingKeydown($event, index)">
                 <textarea
                   v-else-if="block.type === 'list'"
                   :value="block.items.join('\n')"
@@ -739,6 +1126,83 @@ onMounted(() => {
 }
 .blog-editor-excerpt::placeholder { color: var(--nara-faint); }
 .blog-editor-excerpt:focus-visible { outline: none; border-bottom-color: var(--nara-fg); }
+.blog-editor-excerpt:disabled { opacity: 0.55; }
+.blog-excerpt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 8px; }
+.blog-excerpt-hint { color: var(--nara-faint); font-size: 12.5px; }
+.blog-fmtbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin-top: 16px;
+}
+.blog-fmt-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 38px; height: 36px; padding: 0;
+  border: 1px solid var(--nara-line-strong); border-radius: 11px;
+  background: var(--nara-surface); color: var(--nara-fg); cursor: pointer;
+}
+.blog-fmt-btn:hover { background: var(--nara-surface-soft); border-color: var(--nara-fg); }
+.blog-fmt-btn svg { width: 16px; height: 16px; }
+.blog-fmt-hint { margin-left: 6px; color: var(--nara-faint); font-size: 12.5px; }
+.blog-editor-mode {
+  display: inline-flex; gap: 2px; margin-top: 18px; padding: 3px;
+  border: 1px solid var(--nara-line); border-radius: 999px; background: var(--nara-surface-soft);
+}
+.blog-editor-mode button {
+  padding: 6px 16px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--nara-muted);
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.blog-editor-mode button:hover { color: var(--nara-fg); }
+.blog-editor-mode-btn--active { background: var(--nara-fg) !important; color: var(--nara-bg) !important; }
+.doc-md { margin-top: 14px; }
+.doc-md-input {
+  width: 100%; padding: 16px;
+  border: 1px solid var(--nara-line); border-radius: 16px;
+  background: var(--nara-surface-soft); color: var(--nara-fg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13.5px; line-height: 1.7;
+}
+.doc-md-input:focus-visible { outline: 2px solid var(--nara-fg); outline-offset: 1px; }
+.doc-md-hint { margin: 8px 0 0; color: var(--nara-faint); font-size: 12.5px; line-height: 1.6; }
+.doc-md-preview { margin-top: 16px; padding: 18px; border: 1px solid var(--nara-line); border-radius: 16px; background: var(--nara-surface); }
+.doc-md-preview-label { display: block; margin-bottom: 10px; color: var(--nara-faint); font-size: 11px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; }
+.doc-md-preview p { margin: 0 0 10px; line-height: 1.65; }
+.doc-md-preview h3 { margin: 16px 0 8px; font-size: 21px; }
+.doc-md-preview h4 { margin: 0 0 4px; font-size: 15px; }
+.doc-md-faq p { margin-bottom: 14px; }
+.doc-md-preview-image { display: block; width: 100%; max-height: 260px; object-fit: cover; border-radius: 12px; margin-bottom: 12px; }
+.doc-md-quote { margin: 0 0 12px; padding-left: 16px; border-left: 3px solid var(--nara-line-strong); }
+.doc-md-quote cite { display: block; color: var(--nara-muted); font-size: 13px; font-style: normal; }
+.doc-md-code { margin: 0 0 12px; padding: 14px; overflow-x: auto; border-radius: 12px; background: var(--nara-ink); color: var(--nara-ink-fg); font-size: 13px; }
+.doc-md-tablewrap { overflow-x: auto; margin-bottom: 12px; }
+.doc-md-tablewrap table { border-collapse: collapse; min-width: 420px; width: 100%; font-size: 13.5px; }
+.doc-md-tablewrap th, .doc-md-tablewrap td { padding: 8px 12px; border: 1px solid var(--nara-line); text-align: left; }
+.doc-md-link { display: block; margin-bottom: 10px; font-weight: 600; overflow-wrap: anywhere; }
+.blog-insertbar {
+  position: sticky; top: 61px; z-index: 4;
+  display: flex; flex-wrap: wrap; gap: 6px;
+  margin-top: 16px; padding: 8px 0;
+  background: var(--nara-bg);
+}
+.blog-insertbar .blog-btn svg { width: 14px; height: 14px; }
+.blog-insert-hint { margin: 2px 0 0; color: var(--nara-faint); font-size: 12.5px; }
+.doc-slash-menu {
+  position: absolute; left: 48px; top: calc(100% - 4px); z-index: 40;
+  display: flex; flex-direction: column; min-width: 264px; padding: 6px;
+  border: 1px solid var(--nara-line-strong); border-radius: 14px;
+  background: var(--nara-surface); box-shadow: 0 18px 44px rgb(0 0 0 / 0.28);
+}
+.doc-slash-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--nara-fg);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.doc-slash-item:hover, .doc-slash-item--active { background: var(--nara-surface-soft); }
+.doc-slash-item svg { width: 16px; height: 16px; flex: none; color: var(--nara-muted); }
+.doc-slash-text { display: flex; flex-direction: column; }
+.doc-slash-text strong { font-size: 13.5px; font-weight: 600; }
+.doc-slash-text small { color: var(--nara-muted); font-size: 12px; }
+.doc-slash-empty { margin: 6px 8px; color: var(--nara-muted); font-size: 13px; }
 .doc-blocks { display: flex; flex-direction: column; gap: 4px; margin-top: 18px; }
 .doc-block { position: relative; padding: 8px 8px 10px 48px; border-radius: 14px; }
 .doc-block:hover, .doc-block:focus-within { background: var(--nara-surface-soft); }

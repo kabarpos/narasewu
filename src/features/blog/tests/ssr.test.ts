@@ -7,6 +7,7 @@ const post: BlogPost = {
   slug: 'hello-ssr',
   title: 'Hello SSR',
   excerpt: 'Rendered on the server',
+  showExcerpt: true,
   body: [
     { type: 'paragraph', text: 'Server paragraph body.' },
     { type: 'heading', text: 'Section One' },
