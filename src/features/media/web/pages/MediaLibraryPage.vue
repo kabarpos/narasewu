@@ -583,7 +583,7 @@ onMounted(() => {
           <div class="media-detail-actions">
             <label class="media-btn">
               <RefreshCw aria-hidden="true" /> Replace file
-              <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" class="media-sr-only" @change="replaceFile">
+              <input type="file" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,audio/mpeg,audio/ogg,audio/wav" class="media-sr-only" @change="replaceFile">
             </label>
             <button type="button" class="media-btn media-btn--danger" @click="deleteDetail">
               <Trash2 aria-hidden="true" /> Delete
@@ -670,7 +670,7 @@ onMounted(() => {
 .media-row-meta { flex: none; color: var(--nara-faint); font-size: 12px; white-space: nowrap; }
 @media (max-width: 640px) { .media-row-meta { display: none; } }
 .media-pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; color: var(--nara-muted); font-size: 13px; }
-.media-dialog { width: min(980px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); padding: 0; border: 1px solid var(--nara-line-strong); border-radius: 24px; background: var(--nara-surface); color: var(--nara-fg); box-shadow: var(--nara-shadow-lift); }
+.media-dialog { width: min(980px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); margin: auto; padding: 0; border: 1px solid var(--nara-line-strong); border-radius: 24px; background: var(--nara-surface); color: var(--nara-fg); box-shadow: var(--nara-shadow-lift); }
 .media-dialog::backdrop { background: rgba(10, 10, 10, 0.45); }
 .media-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: 0; max-height: calc(100dvh - 40px); overflow: auto; }
 .media-detail-previewcol { padding: 22px; border-right: 1px solid var(--nara-line); }
@@ -687,7 +687,7 @@ onMounted(() => {
 .media-usages a { color: var(--nara-fg); font-weight: 600; }
 .media-badge { padding: 2px 9px; border: 1px solid var(--nara-line-strong); border-radius: 999px; color: var(--nara-muted); font-size: 11px; font-weight: 600; text-transform: capitalize; }
 .media-detail-form { position: relative; display: flex; flex-direction: column; gap: 14px; padding: 22px; }
-.media-detail-form label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 550; }
+.media-detail-form label:not(.media-btn) { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 550; }
 .media-detail-form input[type='text'], .media-detail-form textarea { padding: 10px 12px; border: 1px solid var(--nara-line); border-radius: 12px; background: var(--nara-surface-soft); color: var(--nara-fg); font: inherit; font-size: 14px; }
 .media-detail-close { position: absolute; top: 14px; right: 14px; }
 .media-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid var(--nara-line); border-radius: 999px; background: var(--nara-surface); color: var(--nara-muted); cursor: pointer; }
@@ -695,7 +695,9 @@ onMounted(() => {
 .media-fileinfo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin: 4px 0; }
 .media-fileinfo dt { color: var(--nara-faint); font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
 .media-fileinfo dd { margin: 2px 0 0; font-size: 13.5px; overflow-wrap: anywhere; }
-.media-detail-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; padding-top: 8px; }
+.media-detail-actions { display: flex; gap: 10px; margin-top: auto; padding-top: 16px; border-top: 1px solid var(--nara-line); }
+.media-detail-actions .media-btn { flex: 1 1 0; min-width: 0; }
+.media-detail-actions .media-btn svg { flex: none; }
 @media (max-width: 760px) {
   .media-detail { grid-template-columns: 1fr; }
   .media-detail-previewcol { border-right: 0; border-bottom: 1px solid var(--nara-line); }

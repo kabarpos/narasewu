@@ -144,7 +144,7 @@ onMounted(() => {
 }
 .media-picker-trigger:hover { background: var(--nara-surface-soft); }
 .media-picker-dialog {
-  width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 40px);
+  width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); margin: auto;
   padding: 20px; border: 1px solid var(--nara-line-strong); border-radius: 24px;
   background: var(--nara-surface); color: var(--nara-fg); box-shadow: var(--nara-shadow-lift);
 }
