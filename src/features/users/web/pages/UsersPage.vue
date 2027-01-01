@@ -838,6 +838,18 @@ onUnmounted(() => stopEditing?.());
 .users-pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; }
 .users-pager-label { color: var(--muted-foreground); font-family: var(--nara-mono); font-size: 11.5px; font-weight: 600; letter-spacing: 0.04em; }
 
+/* Narrow screens reflow each row into a stacked card instead of crushing
+   columns or hiding Actions past a horizontal-scroll edge. */
+@media (max-width: 760px) {
+  .users-table { min-width: 0; }
+  .users-table thead { display: none; }
+  .users-table tbody tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .users-table tbody tr:last-child { border-bottom: 0; }
+  .users-table td { display: block; padding: 7px 20px; border-bottom: 0; }
+  .users-row-actions { justify-content: flex-start; }
+  .users-row-actions .users-btn { flex: 1; }
+}
+
 @keyframes users-enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .users-form { animation: none; } }
 </style>

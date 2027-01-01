@@ -660,6 +660,18 @@ onUnmounted(() => stopEditing?.());
 .roles-users { display: inline-flex; align-items: baseline; gap: 4px; color: var(--muted-foreground); font-size: 13px; white-space: nowrap; }
 .roles-users [data-testid='role-user-count'] { color: var(--foreground); font-family: var(--nara-mono); font-size: 15px; font-weight: 700; }
 
+/* Narrow screens reflow each row into a stacked card instead of crushing
+   columns or hiding Actions past a horizontal-scroll edge. */
+@media (max-width: 760px) {
+  .roles-table { min-width: 0; }
+  .roles-table thead { display: none; }
+  .roles-table tbody tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .roles-table tbody tr:last-child { border-bottom: 0; }
+  .roles-table td { display: block; padding: 7px 20px; border-bottom: 0; }
+  .roles-table td:last-child > div { justify-content: flex-start; }
+  .roles-table .roles-btn { flex: 1; }
+}
+
 @keyframes roles-enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .roles-form { animation: none; } }
 </style>
