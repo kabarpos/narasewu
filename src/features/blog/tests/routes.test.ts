@@ -216,6 +216,12 @@ describe('blog capability', () => {
 
     await setBlogEnabled(false);
 
+    const catalogWhileOff = await authedRequest(admin, 'GET', '/api/roles/permissions');
+    expect(catalogWhileOff.status).toBe(200);
+    const catalogOffData = ((await catalogWhileOff.json()) as { data: Record<string, unknown> }).data;
+    expect(catalogOffData.blog).toBeUndefined();
+    expect(catalogOffData.roles).toBeDefined();
+
     const publicList = await app.request('/api/blog');
     expect(publicList.status).toBe(404);
     const disabledBody = (await publicList.json()) as { code: string };
@@ -228,6 +234,10 @@ describe('blog capability', () => {
 
     await setBlogEnabled(true);
     expect((await app.request(`/api/blog/by-slug/${slug}`)).status).toBe(200);
+
+    const catalogWhileOn = await authedRequest(admin, 'GET', '/api/roles/permissions');
+    const catalogOnData = ((await catalogWhileOn.json()) as { data: Record<string, unknown> }).data;
+    expect(Array.isArray(catalogOnData.blog)).toBe(true);
   });
 
   it('supports categories, tags, cover, sticky ordering, and auto excerpt', async () => {

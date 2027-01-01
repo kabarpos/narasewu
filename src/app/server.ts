@@ -534,7 +534,25 @@ const activity = createActivityRecorder((error) => {
   Logger.error('Failed to record application activity', error);
 });
 app.route('/api/auth', createAuthRoutes(activity.declare('auth', AUTH_ACTIVITY)));
-app.route('/api/roles', createAccessRoutes(activity.declare('roles', ROLES_ACTIVITY)));
+// While the blog module is off, its permission group leaves the Roles
+// catalog too (the routes already answer MODULE_DISABLED); toggling the
+// setting back on restores the group on the next request.
+const rolesApp = new Hono();
+rolesApp.use('*', async (context, next) => {
+  await next();
+  if (context.req.path !== '/api/roles/permissions' || listPublicSettings()['modules.blog_enabled'] !== false || context.res.status !== 200) {
+    return;
+  }
+  const payload = (await context.res.clone().json().catch(() => null)) as {
+    success?: boolean;
+    data?: Record<string, unknown>;
+  } | null;
+  if (!payload?.success || !payload.data || typeof payload.data !== 'object') return;
+  const { blog: _blog, ...rest } = payload.data;
+  context.res = context.json({ ...payload, data: rest });
+});
+rolesApp.route('/', createAccessRoutes(activity.declare('roles', ROLES_ACTIVITY)));
+app.route('/api/roles', rolesApp);
 composeUsersServer(app, { activity });
 composeActivityServer(app);
 composeSettingsServer(app);
