@@ -704,6 +704,63 @@ onMounted(() => {
           <button type="button" class="blog-btn blog-btn--sm" @click="discardAutosave">Discard</button>
         </div>
 
+        <div class="blog-editor-toolbar">
+          <div class="blog-fmt-group" role="toolbar" aria-label="Text formatting">
+            <button type="button" class="blog-fmt-btn" aria-label="Bold" title="Bold (Ctrl+B)" @click="applyFormat('bold')">
+              <Bold aria-hidden="true" />
+            </button>
+            <button type="button" class="blog-fmt-btn" aria-label="Italic" title="Italic (Ctrl+I)" @click="applyFormat('italic')">
+              <Italic aria-hidden="true" />
+            </button>
+            <button type="button" class="blog-fmt-btn" aria-label="Underline" title="Underline (Ctrl+U)" @click="applyFormat('underline')">
+              <Underline aria-hidden="true" />
+            </button>
+            <button type="button" class="blog-fmt-btn" aria-label="Inline code" title="Inline code" @click="applyFormat('code')">
+              <CodeXml aria-hidden="true" />
+            </button>
+            <button type="button" class="blog-fmt-btn" aria-label="Insert link" title="Insert link" @click="applyLink">
+              <Link2 aria-hidden="true" />
+            </button>
+          </div>
+
+          <template v-if="editorMode === 'visual'">
+            <span class="blog-toolbar-divider" aria-hidden="true"></span>
+            <div class="blog-insertbar" role="toolbar" aria-label="Insert block">
+              <button
+                v-for="kind in BLOCK_KINDS"
+                :key="kind"
+                type="button"
+                class="blog-btn blog-btn--sm"
+                :aria-label="`Insert ${BLOCK_LABELS[kind]} after current block`"
+                :title="BLOCK_LABELS[kind]"
+                @click="insertBlock(kind)"
+              >
+                <component :is="BLOCK_ICONS[kind]" aria-hidden="true" />
+              </button>
+            </div>
+            <span class="blog-toolbar-divider" aria-hidden="true"></span>
+          </template>
+
+          <div class="blog-editor-mode" role="group" aria-label="Editor mode">
+            <button
+              type="button"
+              :aria-pressed="editorMode === 'visual'"
+              :class="{ 'blog-editor-mode-btn--active': editorMode === 'visual' }"
+              @click="setEditorMode('visual')"
+            >
+              Visual
+            </button>
+            <button
+              type="button"
+              :aria-pressed="editorMode === 'markdown'"
+              :class="{ 'blog-editor-mode-btn--active': editorMode === 'markdown' }"
+              @click="setEditorMode('markdown')"
+            >
+              Markdown
+            </button>
+          </div>
+        </div>
+
         <div class="blog-editor-layout">
           <div class="blog-editor-main" @focusin="onEditorFocusIn" @keydown="onEditorKeydown">
             <input
@@ -744,62 +801,6 @@ onMounted(() => {
               <span class="blog-excerpt-hint">
                 {{ form.showExcerpt ? 'Leave blank to auto-generate from the first paragraph on save.' : 'Hidden from public pages, blog cards, search results, feeds, and the public API.' }}
               </span>
-            </div>
-
-            <div class="blog-editor-toolbar">
-              <div class="blog-fmt-group" role="toolbar" aria-label="Text formatting">
-                <button type="button" class="blog-fmt-btn" aria-label="Bold" title="Bold (Ctrl+B)" @click="applyFormat('bold')">
-                  <Bold aria-hidden="true" />
-                </button>
-                <button type="button" class="blog-fmt-btn" aria-label="Italic" title="Italic (Ctrl+I)" @click="applyFormat('italic')">
-                  <Italic aria-hidden="true" />
-                </button>
-                <button type="button" class="blog-fmt-btn" aria-label="Underline" title="Underline (Ctrl+U)" @click="applyFormat('underline')">
-                  <Underline aria-hidden="true" />
-                </button>
-                <button type="button" class="blog-fmt-btn" aria-label="Inline code" title="Inline code" @click="applyFormat('code')">
-                  <CodeXml aria-hidden="true" />
-                </button>
-                <button type="button" class="blog-fmt-btn" aria-label="Insert link" title="Insert link" @click="applyLink">
-                  <Link2 aria-hidden="true" />
-                </button>
-              </div>
-
-              <template v-if="editorMode === 'visual'">
-                <span class="blog-toolbar-divider" aria-hidden="true"></span>
-                <div class="blog-insertbar" role="toolbar" aria-label="Insert block">
-                  <button
-                    v-for="kind in BLOCK_KINDS"
-                    :key="kind"
-                    type="button"
-                    class="blog-btn blog-btn--sm"
-                    :aria-label="`Insert ${BLOCK_LABELS[kind]} after current block`"
-                    @click="insertBlock(kind)"
-                  >
-                    <component :is="BLOCK_ICONS[kind]" aria-hidden="true" /> {{ BLOCK_LABELS[kind] }}
-                  </button>
-                </div>
-                <span class="blog-toolbar-divider" aria-hidden="true"></span>
-              </template>
-
-              <div class="blog-editor-mode" role="group" aria-label="Editor mode">
-                <button
-                  type="button"
-                  :aria-pressed="editorMode === 'visual'"
-                  :class="{ 'blog-editor-mode-btn--active': editorMode === 'visual' }"
-                  @click="setEditorMode('visual')"
-                >
-                  Visual
-                </button>
-                <button
-                  type="button"
-                  :aria-pressed="editorMode === 'markdown'"
-                  :class="{ 'blog-editor-mode-btn--active': editorMode === 'markdown' }"
-                  @click="setEditorMode('markdown')"
-                >
-                  Markdown
-                </button>
-              </div>
             </div>
 
             <div v-if="editorMode === 'markdown'" class="doc-md">
@@ -1094,7 +1095,7 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.blog-editor-page { color: var(--nara-fg); }
+.blog-editor-page { color: var(--nara-fg); overflow-x: clip; overflow-y: visible; }
 .blog-editor-inner { max-width: 1180px; }
 .blog-editor-topbar {
   position: sticky; top: 0; z-index: 5;
@@ -1136,17 +1137,20 @@ onMounted(() => {
 .blog-excerpt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 8px; }
 .blog-excerpt-hint { color: var(--nara-faint); font-size: 12.5px; }
 .blog-editor-toolbar {
-  position: sticky; top: 61px; z-index: 4;
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
-  margin-top: 14px; padding: 8px 0;
+  position: sticky; top: 57px; z-index: 4;
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 8px 10px;
+  margin-top: 14px; padding: 10px 0;
+  border-bottom: 1px solid var(--nara-line);
   background: var(--nara-bg);
 }
+@media (max-width: 760px) { .blog-editor-toolbar { flex-wrap: wrap; } }
+.blog-insertbar .blog-btn { width: 34px; height: 34px; padding: 0; border-radius: 10px; }
 .blog-fmt-group { display: inline-flex; align-items: center; gap: 6px; }
 .blog-toolbar-divider { width: 1px; align-self: stretch; margin: 2px 2px; background: var(--nara-line); }
 .blog-insertbar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .blog-fmt-btn {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 38px; height: 36px; padding: 0;
+  width: 34px; height: 34px; padding: 0;
   border: 1px solid var(--nara-line-strong); border-radius: 11px;
   background: var(--nara-surface); color: var(--nara-fg); cursor: pointer;
 }
