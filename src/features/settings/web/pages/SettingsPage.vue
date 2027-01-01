@@ -174,7 +174,6 @@ onMounted(() => {
           <div v-for="field in section.fields" :key="field.key" class="settings-field">
             <div class="settings-field-label">
               <span class="settings-label">{{ field.label }}</span>
-              <span class="settings-key">{{ field.key }}</span>
               <small v-if="fieldHint(field)" class="settings-hint">{{ fieldHint(field) }}</small>
             </div>
             <div class="settings-control">
@@ -385,11 +384,6 @@ onMounted(() => {
   font-size: 14px;
   font-weight: 650;
 }
-.settings-key {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11.5px;
-  color: var(--nara-muted);
-}
 .settings-hint {
   font-size: 12px;
   color: var(--nara-muted);
@@ -467,12 +461,17 @@ onMounted(() => {
 .settings-color {
   width: 52px;
   height: 44px;
-  padding: 4px;
+  padding: 0;
   border: 1px solid var(--border);
   border-radius: 18px;
   background: var(--background);
   cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
 }
+.settings-color::-webkit-color-swatch-wrapper { padding: 0; }
+.settings-color::-webkit-color-swatch { border: 0; border-radius: 17px; }
+.settings-color::-moz-color-swatch { border: 0; border-radius: 17px; }
 .settings-primary { display: inline-flex; flex: none; align-self: flex-end; height: 44px; align-items: center; padding: 0 20px; border-radius: 18px;
   background: var(--nara-ink-raised);
   color: var(--nara-ink-fg);
