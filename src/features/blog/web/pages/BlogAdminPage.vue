@@ -363,26 +363,35 @@ onMounted(() => {
       </div>
 
       <p v-if="isLoading" class="blog-muted">Loading posts…</p>
-      <section v-else class="blog-panel" aria-label="Posts">
-        <h2>All posts</h2>
-        <p v-if="posts.length === 0" class="blog-muted">No posts yet.</p>
-        <ul v-else class="blog-list">
-          <li v-for="post in posts" :key="post.id" class="blog-list-item">
-            <div class="blog-list-main">
-              <input
-                v-if="post.status !== 'trashed'"
-                type="checkbox"
-                class="blog-row-check"
-                :checked="selectedBulkIds.has(post.id)"
-                :aria-label="`Select ${post.title}`"
-                @change="toggleBulkSelection(post.id)"
-              >
-              <strong>{{ post.title }}</strong>
-              <span class="blog-list-meta">/{{ post.slug }} · {{ dateLabel(post.updatedAt) }}</span>
+      <section v-else class="blog-posts-card" aria-label="Posts">
+        <div class="blog-posts-headrow" aria-hidden="true">
+          <span></span><span>Title</span><span>Status</span><span>Updated</span><span></span>
+        </div>
+        <p v-if="posts.length === 0" class="blog-posts-empty">No posts yet. <RouterLink to="/manage/blog/new">Write your first post</RouterLink></p>
+        <ul v-else class="blog-posts-table">
+          <li v-for="post in posts" :key="post.id" class="blog-post-row">
+            <input
+              v-if="post.status !== 'trashed'"
+              type="checkbox"
+              class="blog-row-check"
+              :checked="selectedBulkIds.has(post.id)"
+              :aria-label="`Select ${post.title}`"
+              @change="toggleBulkSelection(post.id)"
+            >
+            <span v-else></span>
+            <div class="blog-post-titlecell">
+              <RouterLink v-if="post.status !== 'trashed'" class="blog-post-titlelink" :to="`/manage/blog/${post.id}/edit`">
+                {{ post.title }}
+              </RouterLink>
+              <strong v-else>{{ post.title }}</strong>
+              <span class="blog-post-meta">
+                <span v-if="post.sticky" class="blog-post-pinned">Pinned · </span>/{{ post.slug }}
+              </span>
+              <span class="blog-post-meta-mobile">{{ post.status }} · {{ dateLabel(post.updatedAt) }}</span>
             </div>
-            <span v-if="post.sticky" class="blog-badge">Pinned</span>
             <span class="blog-badge" :data-status="post.status">{{ post.status }}</span>
-            <div class="blog-list-actions">
+            <time class="blog-post-date">{{ dateLabel(post.updatedAt) }}</time>
+            <div class="blog-post-actions">
               <template v-if="post.status === 'trashed'">
                 <button type="button" class="blog-btn blog-btn--sm" @click="restorePostAction(post)">Restore</button>
                 <button type="button" class="blog-btn blog-btn--sm blog-btn--danger" @click="removePermanent(post)">Delete permanently</button>
@@ -590,11 +599,62 @@ onMounted(() => {
 .blog-tax-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .blog-tax-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid var(--nara-line); font-size: 13.5px; }
 .blog-tax-list small { color: var(--nara-faint); }
-.blog-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 4px; }
-.blog-tab { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px; border: 1px solid var(--nara-line-strong); border-radius: 999px; background: var(--nara-surface); color: var(--nara-muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.blog-tab small { color: var(--nara-faint); }
-.blog-tab--active { border-color: var(--nara-ink); background: var(--nara-ink); color: var(--nara-ink-fg); }
-.blog-tab--active small { color: var(--nara-ink-fg); opacity: 0.75; }
+.blog-tabs { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 22px; border-bottom: 1px solid var(--nara-line); }
+.blog-tab {
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px 10px;
+  border: 0; background: transparent; color: var(--nara-muted);
+  font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer;
+}
+.blog-tab:hover { color: var(--nara-fg); }
+.blog-tab small { color: var(--nara-faint); font-weight: 500; }
+.blog-tab--active { color: var(--nara-fg); box-shadow: inset 0 -2px 0 var(--nara-ink); }
+.blog-posts-card {
+  margin-top: 16px; overflow: hidden;
+  border: 1px solid var(--nara-line); border-radius: 18px; background: var(--nara-surface);
+}
+.blog-posts-headrow, .blog-post-row {
+  display: grid; align-items: center; gap: 12px;
+  grid-template-columns: 28px minmax(0, 1fr) 118px 118px auto;
+  padding: 0 18px;
+}
+.blog-posts-headrow {
+  min-height: 38px;
+  background: var(--nara-surface-soft); border-bottom: 1px solid var(--nara-line);
+  color: var(--nara-faint); font-size: 11px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase;
+}
+.blog-posts-table { margin: 0; padding: 0; list-style: none; }
+.blog-post-row { min-height: 62px; padding-top: 10px; padding-bottom: 10px; }
+.blog-post-row + .blog-post-row { border-top: 1px solid var(--nara-line); }
+.blog-post-row:hover { background: var(--nara-surface-soft); }
+.blog-posts-empty { margin: 0; padding: 34px 18px; color: var(--nara-muted); text-align: center; }
+.blog-post-titlecell { display: flex; min-width: 0; flex-direction: column; gap: 1px; }
+.blog-post-titlelink {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--nara-fg); font-size: 15px; font-weight: 600; letter-spacing: -0.01em; text-decoration: none;
+}
+.blog-post-titlelink:hover { text-decoration: underline; text-underline-offset: 3px; }
+.blog-post-titlecell strong { font-size: 15px; font-weight: 600; }
+.blog-post-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nara-faint); font-size: 12.5px; }
+.blog-post-meta-mobile { display: none; color: var(--nara-faint); font-size: 12.5px; text-transform: capitalize; }
+.blog-post-pinned { color: var(--nara-muted); font-weight: 600; }
+.blog-post-date { color: var(--nara-muted); font-size: 13px; white-space: nowrap; }
+.blog-post-actions { display: flex; flex: none; gap: 2px; }
+.blog-post-actions .blog-btn { border-color: transparent; background: transparent; color: var(--nara-muted); }
+.blog-post-actions .blog-btn:hover { border-color: var(--nara-line); background: var(--nara-surface); color: var(--nara-fg); }
+.blog-post-actions .blog-btn--danger:hover { border-color: var(--nara-line); color: var(--nara-danger); }
+@media (max-width: 760px) {
+  .blog-posts-headrow { display: none; }
+  .blog-post-row {
+    grid-template-columns: 28px minmax(0, 1fr);
+    grid-template-areas: 'check title' '. actions';
+    row-gap: 4px;
+  }
+  .blog-post-row .blog-row-check { grid-area: check; align-self: center; }
+  .blog-post-titlecell { grid-area: title; }
+  .blog-post-row .blog-badge, .blog-post-date { display: none; }
+  .blog-post-meta-mobile { display: block; }
+  .blog-post-actions { grid-area: actions; flex-wrap: wrap; padding-top: 2px; }
+}
 .blog-comment-email { color: var(--nara-faint); font-weight: 400; }
 .blog-comment-excerpt { margin: 4px 0 0; color: var(--nara-muted); overflow-wrap: anywhere; white-space: pre-wrap; }
 .blog-list-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 18px; }
