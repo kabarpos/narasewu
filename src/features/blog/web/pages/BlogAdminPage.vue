@@ -8,6 +8,7 @@ import {
   type BlogPostResponse,
   type BlogStatus,
 } from '../../contract';
+import NaraSelect from '../../../../shared/ui/NaraSelect.vue';
 import { createBlogClient } from '../client';
 import type { BlogWebHost } from '../host';
 
@@ -22,6 +23,12 @@ const noticeMessage = ref('');
 const editingId = ref<string | null>(null);
 const editingRevision = ref(1);
 const slugTouched = ref(false);
+
+const statusOptions: Array<{ value: BlogStatus; label: string }> = [
+  { value: 'draft', label: 'Draft' },
+  { value: 'published', label: 'Published' },
+  { value: 'archived', label: 'Archived' },
+];
 
 const form = reactive({
   title: '',
@@ -273,11 +280,7 @@ onMounted(() => {
             </label>
             <label>
               <span>Status</span>
-              <select v-model="form.status">
-                <option value="draft">Draft</option>
-                <option value="published">Published</option>
-                <option value="archived">Archived</option>
-              </select>
+              <NaraSelect v-model="form.status" :options="statusOptions" aria-label="Status" />
             </label>
           </div>
           <label>
@@ -350,7 +353,6 @@ onMounted(() => {
 .blog-form label span { color: var(--nara-muted); }
 .blog-form label small { color: var(--nara-faint); font-weight: 400; }
 .blog-form input,
-.blog-form select,
 .blog-form textarea {
   padding: 10px 12px;
   border: 1px solid var(--nara-line);
@@ -361,7 +363,6 @@ onMounted(() => {
   font-size: 14px;
 }
 .blog-form input:focus-visible,
-.blog-form select:focus-visible,
 .blog-form textarea:focus-visible { outline: 2px solid var(--nara-fg); outline-offset: 1px; }
 .blog-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 @media (max-width: 640px) { .blog-form-row { grid-template-columns: 1fr; } }

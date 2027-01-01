@@ -11,4 +11,5 @@ What the checks cannot decide:
 - Validate input with the contract's Zod schema through `jsonInput`/`queryInput`, and answer `{ success: true, message, data? }` or `{ success: false, message, code }`.
 - An edit of a shared record sends the `revision` it was based on; a stale one gets 409 `STALE_REVISION` with `current`.
 - Interface text is English and sits in the template.
+- Selects use the custom `NaraSelect` from `src/shared/ui`, never a native `<select>` — its popup is OS-rendered and off-theme.
 - Add no abstraction, wrapper, cache, or dependency the task does not need.
