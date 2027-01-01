@@ -10,3 +10,5 @@ export const BlogIndexPage = defineAsyncComponent(() => import('./pages/BlogInde
 export const BlogPostPage = defineAsyncComponent(() => import('./pages/BlogPostPage.vue'));
 export const BlogAdminPage = defineAsyncComponent(() => import('./pages/BlogAdminPage.vue'));
 export const BlogEditorPage = defineAsyncComponent(() => import('./pages/BlogEditorPage.vue'));
+export const BlogTaxonomyPage = defineAsyncComponent(() => import('./pages/BlogTaxonomyPage.vue'));
+export const BlogCommentsPage = defineAsyncComponent(() => import('./pages/BlogCommentsPage.vue'));

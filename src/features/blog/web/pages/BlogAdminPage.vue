@@ -1,14 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import type {
-  BlogAdminComment,
-  BlogCategory,
-  BlogCommentStatus,
-  BlogPost,
-  BlogStatus,
-  BlogTag,
-} from '../../contract';
+import { ChevronDown, Copy, Eye, Pencil, RotateCcw, Trash2 } from '@lucide/vue';
+import type { BlogCategory, BlogPost, BlogStatus } from '../../contract';
 import NaraSelect from '../../../../shared/ui/NaraSelect.vue';
 import { createBlogClient } from '../client';
 import type { BlogWebHost } from '../host';
@@ -59,6 +53,25 @@ watch(adminCategory, () => {
   void load();
 });
 
+const openActionsFor = ref<string | null>(null);
+
+function toggleActions(id: string): void {
+  openActionsFor.value = openActionsFor.value === id ? null : id;
+}
+
+function closeActions(): void {
+  openActionsFor.value = null;
+}
+
+function onDocumentClick(event: MouseEvent): void {
+  if (!(event.target instanceof HTMLElement)) return;
+  if (!event.target.closest('.blog-post-actions')) closeActions();
+}
+
+function onDocumentKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') closeActions();
+}
+
 function toggleBulkSelection(id: string): void {
   const next = new Set(selectedBulkIds.value);
   if (next.has(id)) next.delete(id);
@@ -79,47 +92,11 @@ async function bulkAction(action: 'publish' | 'archive' | 'trash'): Promise<void
   void load();
 }
 
-const commentStatusFilter = ref<BlogCommentStatus>('pending');
-const adminComments = ref<BlogAdminComment[]>([]);
-const commentCounts = ref<Record<BlogCommentStatus, number>>({ pending: 0, approved: 0, spam: 0 });
-const commentsLoaded = ref(false);
-
-const COMMENT_TABS: Array<{ key: BlogCommentStatus; label: string }> = [
-  { key: 'pending', label: 'Pending' },
-  { key: 'approved', label: 'Approved' },
-  { key: 'spam', label: 'Spam' },
-];
-
-async function loadAdminComments(): Promise<void> {
-  const response = await client.adminComments({ status: commentStatusFilter.value, limit: 50 }).catch(() => null);
-  if (response?.success && response.data) {
-    adminComments.value = response.data.comments;
-    commentCounts.value = response.data.counts;
-    commentsLoaded.value = true;
-  }
-}
-
-function setCommentFilter(status: BlogCommentStatus): void {
-  commentStatusFilter.value = status;
-  void loadAdminComments();
-}
-
-async function moderateCommentAction(comment: BlogAdminComment, status: BlogCommentStatus): Promise<void> {
-  const response = await client.moderateComment(comment.id, status).catch(() => null);
-  noticeMessage.value = response?.success ? 'Comment updated' : response?.message ?? 'Unable to update comment';
-  void loadAdminComments();
-}
-
-async function deleteCommentAction(comment: BlogAdminComment): Promise<void> {
-  const response = await client.deleteComment(comment.id).catch(() => null);
-  noticeMessage.value = response?.success ? 'Comment deleted' : response?.message ?? 'Unable to delete comment';
-  void loadAdminComments();
-}
-
 async function loadCounts(): Promise<void> {
   const statuses: BlogStatus[] = ['draft', 'scheduled', 'published', 'archived', 'trashed'];
   const results = await Promise.all(statuses.map((status) => client.list({ status, page: 1, limit: 1 }).catch(() => null)));
-  void loadAdminComments();
+  const categoryResponse = await client.listAdminCategories().catch(() => null);
+  if (categoryResponse?.success) filterCategories.value = categoryResponse.data.categories;
   const counts: Partial<Record<BlogStatus, number>> = {};
   results.forEach((response, index) => {
     if (response?.success) counts[statuses[index] as BlogStatus] = response.data.total;
@@ -209,109 +186,20 @@ async function removePermanent(post: BlogPost): Promise<void> {
   }
 }
 
-const availableCategories = ref<BlogCategory[]>([]);
-const availableTags = ref<BlogTag[]>([]);
-
-async function loadTaxonomies(): Promise<void> {
-  const [categoriesResponse, tagsResponse] = await Promise.all([
-    client.listAdminCategories().catch(() => null),
-    client.listAdminTags().catch(() => null),
-  ]);
-  if (categoriesResponse?.success) {
-    availableCategories.value = categoriesResponse.data.categories;
-    filterCategories.value = categoriesResponse.data.categories;
-  }
-  if (tagsResponse?.success) availableTags.value = tagsResponse.data.tags;
-}
-
-const taxKindOptions: Array<{ value: 'category' | 'tag'; label: string }> = [
-  { value: 'category', label: 'Category' },
-  { value: 'tag', label: 'Tag' },
-];
-const taxForm = reactive({
-  kind: 'category' as 'category' | 'tag',
-  name: '',
-  slug: '',
-  description: '',
-  editingId: null as string | null,
-  revision: 1,
-});
-const taxError = ref('');
-
-function resetTaxForm(): void {
-  taxForm.name = '';
-  taxForm.slug = '';
-  taxForm.description = '';
-  taxForm.editingId = null;
-  taxForm.revision = 1;
-  taxError.value = '';
-}
-
-function startTaxEdit(kind: 'category' | 'tag', item: BlogCategory | BlogTag): void {
-  taxForm.kind = kind;
-  taxForm.name = item.name;
-  taxForm.slug = item.slug;
-  taxForm.description = item.description;
-  taxForm.editingId = item.id;
-  taxForm.revision = item.revision;
-  taxError.value = '';
-}
-
-async function saveTaxonomy(): Promise<void> {
-  taxError.value = '';
-  if (!taxForm.name.trim()) {
-    taxError.value = 'Name is required.';
-    return;
-  }
-  const input = {
-    name: taxForm.name.trim(),
-    slug: taxForm.slug.trim() || undefined,
-    description: taxForm.description.trim(),
-  };
-  const response =
-    taxForm.kind === 'category'
-      ? taxForm.editingId
-        ? await client.updateCategory(taxForm.editingId, { ...input, revision: taxForm.revision })
-        : await client.createCategory(input)
-      : taxForm.editingId
-        ? await client.updateTag(taxForm.editingId, { ...input, revision: taxForm.revision })
-        : await client.createTag(input);
-  if (!response.success) {
-    if ('current' in response) {
-      taxError.value = 'This entry changed since you opened it. Reloaded the latest values.';
-      await loadTaxonomies();
-      const fresh = (taxForm.kind === 'category' ? availableCategories.value : availableTags.value).find(
-        (entry) => entry.id === taxForm.editingId,
-      );
-      if (fresh) startTaxEdit(taxForm.kind, fresh);
-    } else {
-      taxError.value = response.message;
-    }
-    return;
-  }
-  resetTaxForm();
-  await loadTaxonomies();
-}
-
-async function deleteTaxonomy(kind: 'category' | 'tag', item: BlogCategory | BlogTag): Promise<void> {
-  if (!window.confirm(`Delete "${item.name}"? Posts keep their content, only the link is removed.`)) return;
-  const response = kind === 'category' ? await client.deleteCategory(item.id) : await client.deleteTag(item.id);
-  if (!response.success) {
-    taxError.value = response.message;
-    return;
-  }
-  if (taxForm.editingId === item.id) resetTaxForm();
-  await loadTaxonomies();
-}
-
 onMounted(() => {
+  document.addEventListener('click', onDocumentClick);
+  document.addEventListener('keydown', onDocumentKeydown);
   const notice = route.query.notice;
   if (typeof notice === 'string' && notice) {
     noticeMessage.value = notice;
     void router.replace({ query: {} });
   }
   void load();
-  void loadTaxonomies();
+});
+
+onUnmounted(() => {
+  document.removeEventListener('click', onDocumentClick);
+  document.removeEventListener('keydown', onDocumentKeydown);
 });
 </script>
 
@@ -365,7 +253,7 @@ onMounted(() => {
       <p v-if="isLoading" class="blog-muted">Loading posts…</p>
       <section v-else class="blog-posts-card" aria-label="Posts">
         <div class="blog-posts-headrow" aria-hidden="true">
-          <span></span><span>Title</span><span>Status</span><span>Updated</span><span></span>
+          <span></span><span>Title</span><span>Status</span><span>Updated</span><span class="blog-posts-head-action">Action</span>
         </div>
         <p v-if="posts.length === 0" class="blog-posts-empty">No posts yet. <RouterLink to="/manage/blog/new">Write your first post</RouterLink></p>
         <ul v-else class="blog-posts-table">
@@ -392,130 +280,52 @@ onMounted(() => {
             <span class="blog-badge" :data-status="post.status">{{ post.status }}</span>
             <time class="blog-post-date">{{ dateLabel(post.updatedAt) }}</time>
             <div class="blog-post-actions">
-              <template v-if="post.status === 'trashed'">
-                <button type="button" class="blog-btn blog-btn--sm" @click="restorePostAction(post)">Restore</button>
-                <button type="button" class="blog-btn blog-btn--sm blog-btn--danger" @click="removePermanent(post)">Delete permanently</button>
-              </template>
-              <template v-else>
-                <RouterLink class="blog-btn blog-btn--sm" :to="`/manage/blog/${post.id}/edit`">Edit</RouterLink>
-                <RouterLink class="blog-btn blog-btn--sm" :to="`/blog/${post.slug}`" target="_blank" rel="noopener">
-                  Preview
-                </RouterLink>
-                <button type="button" class="blog-btn blog-btn--sm" @click="clonePostAction(post)">Clone</button>
-                <button type="button" class="blog-btn blog-btn--sm blog-btn--danger" @click="trashPost(post)">Trash</button>
-              </template>
+              <button
+                type="button"
+                class="blog-btn blog-btn--sm blog-actions-btn"
+                :aria-expanded="openActionsFor === post.id"
+                aria-haspopup="menu"
+                :aria-label="`Actions for ${post.title}`"
+                @click="toggleActions(post.id)"
+              >
+                Action <ChevronDown aria-hidden="true" />
+              </button>
+              <div v-if="openActionsFor === post.id" class="blog-actions-menu" role="menu">
+                <template v-if="post.status === 'trashed'">
+                  <button type="button" role="menuitem" class="blog-actions-item" @click="closeActions(); restorePostAction(post)">
+                    <RotateCcw aria-hidden="true" /> Restore
+                  </button>
+                  <button type="button" role="menuitem" class="blog-actions-item blog-actions-item--danger" @click="closeActions(); removePermanent(post)">
+                    <Trash2 aria-hidden="true" /> Delete permanently
+                  </button>
+                </template>
+                <template v-else>
+                  <RouterLink role="menuitem" class="blog-actions-item" :to="`/manage/blog/${post.id}/edit`" @click="closeActions">
+                    <Pencil aria-hidden="true" /> Edit
+                  </RouterLink>
+                  <RouterLink role="menuitem" class="blog-actions-item" :to="`/blog/${post.slug}`" target="_blank" rel="noopener" @click="closeActions">
+                    <Eye aria-hidden="true" /> Preview
+                  </RouterLink>
+                  <button type="button" role="menuitem" class="blog-actions-item" @click="closeActions(); clonePostAction(post)">
+                    <Copy aria-hidden="true" /> Clone
+                  </button>
+                  <button type="button" role="menuitem" class="blog-actions-item blog-actions-item--danger" @click="closeActions(); trashPost(post)">
+                    <Trash2 aria-hidden="true" /> Trash
+                  </button>
+                </template>
+              </div>
             </div>
           </li>
         </ul>
       </section>
 
-      <section class="blog-panel" aria-label="Categories and tags">
-        <h2>Categories &amp; tags</h2>
-        <p v-if="taxError" role="alert" class="blog-error">{{ taxError }}</p>
-        <form class="blog-form" @submit.prevent="saveTaxonomy">
-          <div class="blog-form-row">
-            <label>
-              <span>Type</span>
-              <NaraSelect v-model="taxForm.kind" :options="taxKindOptions" aria-label="Taxonomy type" />
-            </label>
-            <label>
-              <span>Name</span>
-              <input v-model="taxForm.name" type="text" maxlength="80" required>
-            </label>
-          </div>
-          <div class="blog-form-row">
-            <label>
-              <span>Slug (optional)</span>
-              <input v-model="taxForm.slug" type="text" maxlength="80" placeholder="Auto from name">
-            </label>
-            <label>
-              <span>Description (optional)</span>
-              <input v-model="taxForm.description" type="text" maxlength="500">
-            </label>
-          </div>
-          <div class="blog-form-actions">
-            <button type="submit" class="blog-btn blog-btn--primary">
-              {{ taxForm.editingId ? 'Save changes' : taxForm.kind === 'category' ? 'Create category' : 'Create tag' }}
-            </button>
-            <button v-if="taxForm.editingId" type="button" class="blog-btn" @click="resetTaxForm">Cancel edit</button>
-          </div>
-        </form>
-
-        <div class="blog-tax-lists">
-          <div>
-            <h3>Categories</h3>
-            <p v-if="availableCategories.length === 0" class="blog-muted">None yet.</p>
-            <ul v-else class="blog-tax-list">
-              <li v-for="category in availableCategories" :key="category.id">
-                <span><strong>{{ category.name }}</strong> <small>/{{ category.slug }} · {{ category.postCount }} post{{ category.postCount === 1 ? '' : 's' }}</small></span>
-                <span class="blog-list-actions">
-                  <button type="button" class="blog-btn blog-btn--sm" @click="startTaxEdit('category', category)">Edit</button>
-                  <button type="button" class="blog-btn blog-btn--sm blog-btn--danger" @click="deleteTaxonomy('category', category)">Delete</button>
-                </span>
-              </li>
-            </ul>
-          </div>
-          <div>
-            <h3>Tags</h3>
-            <p v-if="availableTags.length === 0" class="blog-muted">None yet.</p>
-            <ul v-else class="blog-tax-list">
-              <li v-for="tag in availableTags" :key="tag.id">
-                <span><strong>{{ tag.name }}</strong> <small>/{{ tag.slug }} · {{ tag.postCount }} post{{ tag.postCount === 1 ? '' : 's' }}</small></span>
-                <span class="blog-list-actions">
-                  <button type="button" class="blog-btn blog-btn--sm" @click="startTaxEdit('tag', tag)">Edit</button>
-                  <button type="button" class="blog-btn blog-btn--sm blog-btn--danger" @click="deleteTaxonomy('tag', tag)">Delete</button>
-                </span>
-              </li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <section v-if="commentsLoaded" class="blog-panel" aria-label="Comment moderation">
-        <h2>Comment moderation</h2>
-        <div class="blog-tabs" role="group" aria-label="Filter comments by status">
-          <button
-            v-for="tab in COMMENT_TABS"
-            :key="tab.key"
-            type="button"
-            class="blog-tab"
-            :class="{ 'blog-tab--active': commentStatusFilter === tab.key }"
-            :aria-pressed="commentStatusFilter === tab.key"
-            @click="setCommentFilter(tab.key)"
-          >
-            {{ tab.label }} <small>({{ commentCounts[tab.key] }})</small>
-          </button>
-        </div>
-        <p v-if="adminComments.length === 0" class="blog-muted">No {{ commentStatusFilter }} comments.</p>
-        <ul v-else class="blog-list">
-          <li v-for="comment in adminComments" :key="comment.id" class="blog-list-item">
-            <div class="blog-list-main">
-              <strong>
-                {{ comment.authorName }}
-                <span v-if="comment.authorEmail" class="blog-comment-email">&lt;{{ comment.authorEmail }}&gt;</span>
-              </strong>
-              <span class="blog-list-meta">
-                <RouterLink :to="`/blog/${comment.postSlug}`" target="_blank" rel="noopener">{{ comment.postTitle }}</RouterLink>
-                · {{ dateLabel(comment.createdAt) }}
-              </span>
-              <p class="blog-comment-excerpt">{{ comment.body }}</p>
-            </div>
-            <span class="blog-badge" :data-status="comment.status">{{ comment.status }}</span>
-            <div class="blog-list-actions">
-              <button v-if="comment.status !== 'approved'" type="button" class="blog-btn blog-btn--sm" @click="moderateCommentAction(comment, 'approved')">Approve</button>
-              <button v-if="comment.status !== 'pending'" type="button" class="blog-btn blog-btn--sm" @click="moderateCommentAction(comment, 'pending')">Pending</button>
-              <button v-if="comment.status !== 'spam'" type="button" class="blog-btn blog-btn--sm" @click="moderateCommentAction(comment, 'spam')">Spam</button>
-              <button type="button" class="blog-btn blog-btn--sm blog-btn--danger" @click="deleteCommentAction(comment)">Delete</button>
-            </div>
-          </li>
-        </ul>
-      </section>
     </div>
   </main>
 </template>
 
 <style scoped>
 .blog-admin { color: var(--nara-fg); }
+.blog-admin .nara-title { font-size: 30px; font-weight: 650; letter-spacing: -0.025em; line-height: 1.15; }
 .blog-admin-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .blog-admin-sub { margin: 6px 0 0; color: var(--nara-muted); }
 .blog-panel {
@@ -526,24 +336,6 @@ onMounted(() => {
   background: var(--nara-surface);
 }
 .blog-panel h2 { margin: 0 0 16px; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
-.blog-form { display: flex; flex-direction: column; gap: 14px; }
-.blog-form label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 550; }
-.blog-form label span { color: var(--nara-muted); }
-.blog-form input,
-.blog-form textarea {
-  padding: 10px 12px;
-  border: 1px solid var(--nara-line);
-  border-radius: 12px;
-  background: var(--nara-surface-soft);
-  color: var(--nara-fg);
-  font: inherit;
-  font-size: 14px;
-}
-.blog-form input:focus-visible,
-.blog-form textarea:focus-visible { outline: 2px solid var(--nara-fg); outline-offset: 1px; }
-.blog-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-@media (max-width: 640px) { .blog-form-row { grid-template-columns: 1fr; } }
-.blog-form-actions { display: flex; gap: 8px; }
 .blog-btn {
   display: inline-flex;
   align-items: center;
@@ -562,8 +354,8 @@ onMounted(() => {
 .blog-btn:hover { background: var(--nara-surface-soft); }
 .blog-btn:focus-visible { outline: 2px solid var(--nara-fg); outline-offset: 2px; }
 .blog-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-.blog-btn--primary { border-color: var(--nara-ink); background: var(--nara-ink); color: var(--nara-ink-fg); }
-.blog-btn--primary:hover { background: var(--nara-ink); opacity: 0.9; }
+.blog-btn--primary { border-color: var(--nara-fg); background: var(--nara-fg); color: var(--nara-bg); }
+.blog-btn--primary:hover { opacity: 0.88; }
 .blog-btn--sm { padding: 5px 10px; font-size: 12px; }
 .blog-btn--danger:hover { border-color: var(--nara-danger); color: var(--nara-danger); }
 .blog-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
@@ -593,12 +385,6 @@ onMounted(() => {
 .blog-notice { margin-top: 16px; color: var(--nara-muted); }
 .blog-error { margin-top: 16px; color: var(--nara-danger); }
 .blog-muted { color: var(--nara-muted); }
-.blog-tax-lists { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 18px; }
-@media (max-width: 720px) { .blog-tax-lists { grid-template-columns: 1fr; } }
-.blog-tax-lists h3 { margin: 0 0 8px; font-size: 14px; }
-.blog-tax-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.blog-tax-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid var(--nara-line); font-size: 13.5px; }
-.blog-tax-list small { color: var(--nara-faint); }
 .blog-tabs { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 22px; border-bottom: 1px solid var(--nara-line); }
 .blog-tab {
   display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px 10px;
@@ -609,19 +395,22 @@ onMounted(() => {
 .blog-tab small { color: var(--nara-faint); font-weight: 500; }
 .blog-tab--active { color: var(--nara-fg); box-shadow: inset 0 -2px 0 var(--nara-ink); }
 .blog-posts-card {
-  margin-top: 16px; overflow: hidden;
+  margin-top: 16px;
   border: 1px solid var(--nara-line); border-radius: 18px; background: var(--nara-surface);
 }
 .blog-posts-headrow, .blog-post-row {
   display: grid; align-items: center; gap: 12px;
-  grid-template-columns: 28px minmax(0, 1fr) 118px 118px auto;
+  grid-template-columns: 28px minmax(0, 1fr) 132px 118px 92px;
   padding: 0 18px;
 }
 .blog-posts-headrow {
   min-height: 38px;
+  border-radius: 17px 17px 0 0;
   background: var(--nara-surface-soft); border-bottom: 1px solid var(--nara-line);
   color: var(--nara-faint); font-size: 11px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase;
 }
+.blog-posts-head-action { justify-self: end; }
+.blog-badge { justify-self: start; }
 .blog-posts-table { margin: 0; padding: 0; list-style: none; }
 .blog-post-row { min-height: 62px; padding-top: 10px; padding-bottom: 10px; }
 .blog-post-row + .blog-post-row { border-top: 1px solid var(--nara-line); }
@@ -638,10 +427,27 @@ onMounted(() => {
 .blog-post-meta-mobile { display: none; color: var(--nara-faint); font-size: 12.5px; text-transform: capitalize; }
 .blog-post-pinned { color: var(--nara-muted); font-weight: 600; }
 .blog-post-date { color: var(--nara-muted); font-size: 13px; white-space: nowrap; }
-.blog-post-actions { display: flex; flex: none; gap: 2px; }
-.blog-post-actions .blog-btn { border-color: transparent; background: transparent; color: var(--nara-muted); }
-.blog-post-actions .blog-btn:hover { border-color: var(--nara-line); background: var(--nara-surface); color: var(--nara-fg); }
-.blog-post-actions .blog-btn--danger:hover { border-color: var(--nara-line); color: var(--nara-danger); }
+.blog-post-actions { position: relative; display: flex; justify-self: end; }
+.blog-actions-btn { width: 92px; }
+.blog-actions-btn svg { width: 14px; height: 14px; transition: transform 0.15s ease; }
+.blog-actions-btn[aria-expanded='true'] svg { transform: rotate(180deg); }
+.blog-actions-menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 40;
+  display: flex; flex-direction: column; min-width: 176px; padding: 6px;
+  border: 1px solid var(--nara-line-strong); border-radius: 14px;
+  background: var(--nara-surface); box-shadow: 0 18px 44px rgb(0 0 0 / 0.28);
+}
+.blog-actions-item {
+  display: flex; align-items: center; gap: 9px;
+  padding: 8px 10px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--nara-fg);
+  font: inherit; font-size: 13.5px; font-weight: 550; text-align: left;
+  text-decoration: none; cursor: pointer;
+}
+.blog-actions-item:hover { background: var(--nara-surface-soft); }
+.blog-actions-item svg { width: 15px; height: 15px; flex: none; color: var(--nara-muted); }
+.blog-actions-item--danger { color: var(--nara-danger); }
+.blog-actions-item--danger svg { color: var(--nara-danger); }
 @media (max-width: 760px) {
   .blog-posts-headrow { display: none; }
   .blog-post-row {
@@ -655,8 +461,6 @@ onMounted(() => {
   .blog-post-meta-mobile { display: block; }
   .blog-post-actions { grid-area: actions; flex-wrap: wrap; padding-top: 2px; }
 }
-.blog-comment-email { color: var(--nara-faint); font-weight: 400; }
-.blog-comment-excerpt { margin: 4px 0 0; color: var(--nara-muted); overflow-wrap: anywhere; white-space: pre-wrap; }
 .blog-list-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 18px; }
 .blog-list-search { display: flex; flex: 1 1 260px; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 550; }
 .blog-list-search span, .blog-list-category span { color: var(--nara-muted); }

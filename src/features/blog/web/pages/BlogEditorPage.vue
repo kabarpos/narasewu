@@ -652,7 +652,7 @@ onMounted(() => {
 
             <section class="blog-side-card">
               <h2>Categories</h2>
-              <p v-if="availableCategories.length === 0" class="blog-muted">No categories yet — add one from the Posts page.</p>
+              <p v-if="availableCategories.length === 0" class="blog-muted">No categories yet — add one from Blog → Categories.</p>
               <label v-for="category in availableCategories" :key="category.id" class="blog-check">
                 <input v-model="form.categoryIds" type="checkbox" :value="category.id">
                 {{ category.name }} <small>(/{{ category.slug }})</small>
@@ -661,7 +661,7 @@ onMounted(() => {
 
             <section class="blog-side-card">
               <h2>Tags</h2>
-              <p v-if="availableTags.length === 0" class="blog-muted">No tags yet — add one from the Posts page.</p>
+              <p v-if="availableTags.length === 0" class="blog-muted">No tags yet — add one from Blog → Tags.</p>
               <label v-for="tag in availableTags" :key="tag.id" class="blog-check">
                 <input v-model="form.tagIds" type="checkbox" :value="tag.id">
                 {{ tag.name }} <small>(/{{ tag.slug }})</small>
@@ -814,8 +814,8 @@ onMounted(() => {
 .blog-btn:hover { background: var(--nara-surface-soft); }
 .blog-btn:focus-visible { outline: 2px solid var(--nara-fg); outline-offset: 2px; }
 .blog-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-.blog-btn--primary { border-color: var(--nara-ink); background: var(--nara-ink); color: var(--nara-ink-fg); }
-.blog-btn--primary:hover { background: var(--nara-ink); opacity: 0.9; }
+.blog-btn--primary { border-color: var(--nara-fg); background: var(--nara-fg); color: var(--nara-bg); }
+.blog-btn--primary:hover { opacity: 0.88; }
 .blog-btn--sm { padding: 5px 10px; font-size: 12px; }
 .blog-btn--danger:hover { border-color: var(--nara-danger); color: var(--nara-danger); }
 .blog-notice { margin-top: 16px; color: var(--nara-muted); }

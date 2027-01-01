@@ -2,11 +2,15 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import {
   Activity,
+  ChevronDown,
   Circle,
+  FileText,
+  FolderTree,
   Image as ImageIcon,
   KeyRound,
   LayoutDashboard,
   LogOut,
+  MessageSquare,
   Moon,
   Newspaper,
   PanelLeftClose,
@@ -14,6 +18,7 @@ import {
   Settings,
   ShieldCheck,
   Sun,
+  Tag,
   UserRound,
   Users,
   type LucideIcon,
@@ -21,7 +26,7 @@ import {
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useAuthSession } from '../../features/auth/web';
 import { createSettingsClient } from '../../features/settings/web';
-import { navigationLinks } from '../navigation';
+import { navigationLinks, type NavigationLink } from '../navigation';
 import { enabledModules, loadEnabledModules } from '../modules';
 
 const authSession = useAuthSession();
@@ -51,12 +56,82 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   '/settings': Settings,
   '/security': KeyRound,
   '/manage/media': ImageIcon,
+  '/manage/blog': FileText,
+  '/manage/blog/categories': FolderTree,
+  '/manage/blog/tags': Tag,
+  '/manage/blog/comments': MessageSquare,
 };
 
 function navIcon(link: { to: string }): LucideIcon {
-  if (link.to === '/manage/blog' || link.to.endsWith('/blog')) return Newspaper;
-  return NAV_ICONS[link.to] ?? Circle;
+  if (NAV_ICONS[link.to]) return NAV_ICONS[link.to];
+  if (link.to.startsWith('/manage/blog') || link.to.endsWith('/blog')) return Newspaper;
+  return Circle;
 }
+
+interface NavGroup {
+  id: string;
+  label: string;
+  links: NavigationLink[];
+}
+
+type NavEntry = { type: 'link'; link: NavigationLink } | { type: 'group'; group: NavGroup };
+
+const NAV_GROUP_ICONS: Record<string, LucideIcon> = {
+  blog: Newspaper,
+};
+
+const navEntries = computed<NavEntry[]>(() => {
+  const entries: NavEntry[] = [];
+  const groups = new Map<string, NavGroup>();
+  for (const link of links.value) {
+    if (!link.parent) {
+      entries.push({ type: 'link', link });
+      continue;
+    }
+    let group = groups.get(link.parent);
+    if (!group) {
+      group = {
+        id: link.parent,
+        label: link.parent.charAt(0).toUpperCase() + link.parent.slice(1),
+        links: [],
+      };
+      groups.set(link.parent, group);
+      entries.push({ type: 'group', group });
+    }
+    group.links.push(link);
+  }
+  return entries;
+});
+
+const openGroups = ref<ReadonlySet<string>>(new Set());
+
+function toggleGroup(id: string): void {
+  const next = new Set(openGroups.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  openGroups.value = next;
+}
+
+function isGroupOpen(group: NavGroup): boolean {
+  return openGroups.value.has(group.id);
+}
+
+function navGroupIcon(group: NavGroup): LucideIcon {
+  return NAV_GROUP_ICONS[group.id] ?? Circle;
+}
+
+watch(
+  () => route.path,
+  (path) => {
+    const next = new Set(openGroups.value);
+    for (const entry of navEntries.value) {
+      if (entry.type !== 'group') continue;
+      if (entry.group.links.some((link) => path === link.to || path.startsWith(`${link.to}/`))) next.add(entry.group.id);
+    }
+    openGroups.value = next;
+  },
+  { immediate: true },
+);
 const homePath = computed(() => links.value[0]?.to ?? '/dashboard');
 const initials = computed(() => {
   const name = user.value?.name.trim() ?? '';
@@ -146,19 +221,52 @@ async function logout(): Promise<void> {
       </RouterLink>
 
       <nav class="admin-nav" aria-label="Application navigation">
-        <RouterLink
-          v-for="link in links"
-          :key="link.to"
-          :to="link.to"
-          class="admin-nav-link"
-          active-class="admin-nav-link--active"
-          :aria-label="sidebarCollapsed ? link.label : undefined"
-          :title="sidebarCollapsed ? link.label : undefined"
-          @click="mobileOpen = false"
-        >
-          <component :is="navIcon(link)" class="admin-nav-icon" aria-hidden="true" />
-          <span class="admin-nav-label">{{ link.label }}</span>
-        </RouterLink>
+        <template v-for="entry in navEntries" :key="entry.type === 'link' ? entry.link.to : entry.group.id">
+          <RouterLink
+            v-if="entry.type === 'link'"
+            :to="entry.link.to"
+            class="admin-nav-link"
+            active-class="admin-nav-link--active"
+            :aria-label="sidebarCollapsed ? entry.link.label : undefined"
+            :title="sidebarCollapsed ? entry.link.label : undefined"
+            @click="mobileOpen = false"
+          >
+            <component :is="navIcon(entry.link)" class="admin-nav-icon" aria-hidden="true" />
+            <span class="admin-nav-label">{{ entry.link.label }}</span>
+          </RouterLink>
+          <template v-else>
+            <button
+              type="button"
+              class="admin-nav-link admin-nav-group"
+              :aria-expanded="isGroupOpen(entry.group)"
+              :aria-label="sidebarCollapsed ? entry.group.label : undefined"
+              :title="sidebarCollapsed ? entry.group.label : undefined"
+              @click="toggleGroup(entry.group.id)"
+            >
+              <component :is="navGroupIcon(entry.group)" class="admin-nav-icon" aria-hidden="true" />
+              <span class="admin-nav-label">{{ entry.group.label }}</span>
+              <ChevronDown
+                v-if="!sidebarCollapsed"
+                class="admin-nav-chevron"
+                :class="{ 'is-open': isGroupOpen(entry.group) }"
+                aria-hidden="true"
+              />
+            </button>
+            <div v-if="isGroupOpen(entry.group) && !sidebarCollapsed" class="admin-nav-children">
+              <RouterLink
+                v-for="link in entry.group.links"
+                :key="link.to"
+                :to="link.to"
+                class="admin-nav-link admin-nav-child"
+                active-class="admin-nav-link--active"
+                @click="mobileOpen = false"
+              >
+                <component :is="navIcon(link)" class="admin-nav-icon" aria-hidden="true" />
+                <span class="admin-nav-label">{{ link.label }}</span>
+              </RouterLink>
+            </div>
+          </template>
+        </template>
       </nav>
 
       <div class="admin-foot">
@@ -269,6 +377,15 @@ async function logout(): Promise<void> {
 .admin-nav-link--active { background: var(--nara-ink); color: var(--nara-ink-fg); }
 .admin-nav-link--active:hover { background: var(--nara-ink); color: var(--nara-ink-fg); }
 .admin-nav-icon { width: 18px; height: 18px; flex: none; }
+.admin-nav-group { width: 100%; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.admin-nav-chevron { width: 15px; height: 15px; margin-left: auto; color: var(--nara-faint); transition: transform 0.15s ease; }
+.admin-nav-chevron.is-open { transform: rotate(180deg); }
+.admin-nav-children {
+  display: flex; flex-direction: column; gap: 2px;
+  margin: 2px 0 6px 24px; padding-left: 12px;
+  border-left: 1px solid var(--nara-line);
+}
+.admin-nav-child { padding: 8px 12px; font-size: 13.5px; }
 .admin-foot {
   display: flex;
   flex-direction: column;

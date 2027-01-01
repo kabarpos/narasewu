@@ -1,5 +1,5 @@
 import type { RouteRecordRaw } from 'vue-router';
-import { BlogAdminPage, BlogAuthorPage, BlogEditorPage, BlogIndexPage, BlogPostPage, blogAccess, type BlogWebHost } from '../../features/blog/web';
+import { BlogAdminPage, BlogAuthorPage, BlogCommentsPage, BlogEditorPage, BlogIndexPage, BlogPostPage, BlogTaxonomyPage, blogAccess, type BlogWebHost } from '../../features/blog/web';
 import { MediaPicker } from '../../features/media/web';
 import { mediaWebHost } from './media.web';
 import { csrfHeaders, ensureCsrfToken } from '../../features/auth/web';
@@ -53,7 +53,28 @@ export default [
     name: 'blog-admin',
     component: BlogAdminPage,
     props: { host: blogWebHost },
-    meta: { requiresAuth: true, requiresAccess: access.view, module: 'blog', nav: { label: 'Blog' } },
+    meta: { requiresAuth: true, requiresAccess: access.view, module: 'blog', nav: { label: 'Article' }, navParent: 'blog' },
+  },
+  {
+    path: '/manage/blog/categories',
+    name: 'blog-admin-categories',
+    component: BlogTaxonomyPage,
+    props: { host: blogWebHost, kind: 'category' },
+    meta: { requiresAuth: true, requiresAccess: access.view, module: 'blog', nav: { label: 'Categories' }, navParent: 'blog' },
+  },
+  {
+    path: '/manage/blog/tags',
+    name: 'blog-admin-tags',
+    component: BlogTaxonomyPage,
+    props: { host: blogWebHost, kind: 'tag' },
+    meta: { requiresAuth: true, requiresAccess: access.view, module: 'blog', nav: { label: 'Tags' }, navParent: 'blog' },
+  },
+  {
+    path: '/manage/blog/comments',
+    name: 'blog-admin-comments',
+    component: BlogCommentsPage,
+    props: { host: blogWebHost },
+    meta: { requiresAuth: true, requiresAccess: access.view, module: 'blog', nav: { label: 'Comments' }, navParent: 'blog' },
   },
   {
     path: '/manage/blog/new',
