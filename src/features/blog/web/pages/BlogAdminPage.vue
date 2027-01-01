@@ -42,21 +42,61 @@ const categoryFilterOptions = computed(() => [
   ...filterCategories.value.map((category) => ({ value: category.slug, label: category.name })),
 ]);
 
+const PAGE_SIZE = 10;
+const page = ref(1);
+const totalPages = computed(() => Math.max(1, Math.ceil(totalPosts.value / PAGE_SIZE)));
+const rangeLabel = computed(() => {
+  if (totalPosts.value === 0) return '';
+  const from = (page.value - 1) * PAGE_SIZE + 1;
+  const to = Math.min(totalPosts.value, page.value * PAGE_SIZE);
+  return `Showing ${from}–${to} of ${totalPosts.value} posts`;
+});
+const pageItems = computed<Array<number | 'ellipsis'>>(() => {
+  const total = totalPages.value;
+  const current = page.value;
+  if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1);
+  const pages = [...new Set([1, 2, current - 1, current, current + 1, total - 1, total].filter((n) => n >= 1 && n <= total))].sort(
+    (a, b) => a - b,
+  );
+  const items: Array<number | 'ellipsis'> = [];
+  pages.forEach((n, index) => {
+    if (index > 0 && n - pages[index - 1]! > 1) items.push('ellipsis');
+    items.push(n);
+  });
+  return items;
+});
+
+function goToPage(nextPage: number): void {
+  const target = Math.min(Math.max(1, nextPage), totalPages.value);
+  if (target === page.value) return;
+  page.value = target;
+  void load();
+}
+
 let adminSearchTimer: ReturnType<typeof setTimeout> | undefined;
 watch(adminSearch, () => {
   clearTimeout(adminSearchTimer);
   adminSearchTimer = setTimeout(() => {
+    page.value = 1;
     void load();
   }, 300);
 });
 watch(adminCategory, () => {
+  page.value = 1;
   void load();
 });
 
 const openActionsFor = ref<string | null>(null);
+const openDirection = ref<'down' | 'up'>('down');
 
-function toggleActions(id: string): void {
-  openActionsFor.value = openActionsFor.value === id ? null : id;
+function toggleActions(id: string, event: MouseEvent): void {
+  if (openActionsFor.value === id) {
+    openActionsFor.value = null;
+    return;
+  }
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  openDirection.value = window.innerHeight - rect.bottom < 248 ? 'up' : 'down';
+  openActionsFor.value = id;
 }
 
 function closeActions(): void {
@@ -107,6 +147,7 @@ async function loadCounts(): Promise<void> {
 function setFilter(filter: 'all' | BlogStatus): void {
   statusFilter.value = filter;
   selectedBulkIds.value = new Set();
+  page.value = 1;
   void load();
 }
 
@@ -115,8 +156,8 @@ async function load(): Promise<void> {
   errorMessage.value = '';
   try {
     const response = await client.list({
-      page: 1,
-      limit: 100,
+      page: page.value,
+      limit: PAGE_SIZE,
       status: statusFilter.value === 'all' ? undefined : statusFilter.value,
       q: adminSearch.value.trim() || undefined,
       categorySlug: adminCategory.value || undefined,
@@ -126,6 +167,10 @@ async function load(): Promise<void> {
       return;
     }
     posts.value = response.data.posts;
+    if (posts.value.length === 0 && page.value > 1 && response.data.total > 0) {
+      page.value -= 1;
+      return load();
+    }
     selectedBulkIds.value = new Set([...selectedBulkIds.value].filter((id) => posts.value.some((post) => post.id === id)));
     totalPosts.value = response.data.total;
     void loadCounts();
@@ -286,11 +331,16 @@ onUnmounted(() => {
                 :aria-expanded="openActionsFor === post.id"
                 aria-haspopup="menu"
                 :aria-label="`Actions for ${post.title}`"
-                @click="toggleActions(post.id)"
+                @click="toggleActions(post.id, $event)"
               >
                 Action <ChevronDown aria-hidden="true" />
               </button>
-              <div v-if="openActionsFor === post.id" class="blog-actions-menu" role="menu">
+              <div
+                v-if="openActionsFor === post.id"
+                class="blog-actions-menu"
+                :class="{ 'blog-actions-menu--up': openDirection === 'up' }"
+                role="menu"
+              >
                 <template v-if="post.status === 'trashed'">
                   <button type="button" role="menuitem" class="blog-actions-item" @click="closeActions(); restorePostAction(post)">
                     <RotateCcw aria-hidden="true" /> Restore
@@ -318,6 +368,31 @@ onUnmounted(() => {
           </li>
         </ul>
       </section>
+
+      <nav v-if="totalPosts > 0" class="blog-pagination" aria-label="Posts pages">
+        <span class="blog-pagination-range">{{ rangeLabel }}</span>
+        <span v-if="totalPages > 1" class="blog-pagination-controls">
+          <button type="button" class="blog-page-btn" :disabled="page <= 1" aria-label="Previous page" @click="goToPage(page - 1)">
+            ← Prev
+          </button>
+          <template v-for="(item, index) in pageItems" :key="`${item}-${index}`">
+            <button
+              v-if="typeof item === 'number'"
+              type="button"
+              class="blog-page-btn"
+              :class="{ 'blog-page-btn--active': item === page }"
+              :aria-current="item === page ? 'page' : undefined"
+              @click="goToPage(item)"
+            >
+              {{ item }}
+            </button>
+            <span v-else class="blog-page-ellipsis" aria-hidden="true">…</span>
+          </template>
+          <button type="button" class="blog-page-btn" :disabled="page >= totalPages" aria-label="Next page" @click="goToPage(page + 1)">
+            Next →
+          </button>
+        </span>
+      </nav>
 
     </div>
   </main>
@@ -448,6 +523,24 @@ onUnmounted(() => {
 .blog-actions-item svg { width: 15px; height: 15px; flex: none; color: var(--nara-muted); }
 .blog-actions-item--danger { color: var(--nara-danger); }
 .blog-actions-item--danger svg { color: var(--nara-danger); }
+.blog-actions-menu--up { top: auto; bottom: calc(100% + 6px); }
+.blog-pagination {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 14px;
+}
+.blog-pagination-range { color: var(--nara-muted); font-size: 13px; }
+.blog-pagination-controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.blog-page-btn {
+  min-width: 36px; height: 36px; padding: 0 11px;
+  border: 1px solid var(--nara-line-strong); border-radius: 11px;
+  background: var(--nara-surface); color: var(--nara-muted);
+  font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer;
+}
+.blog-page-btn:hover:not(:disabled) { color: var(--nara-fg); border-color: var(--nara-fg); }
+.blog-page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.blog-page-btn--active { border-color: var(--nara-fg); background: var(--nara-fg); color: var(--nara-bg); }
+.blog-page-btn--active:hover { color: var(--nara-bg); }
+.blog-page-ellipsis { padding: 0 2px; color: var(--nara-faint); }
 @media (max-width: 760px) {
   .blog-posts-headrow { display: none; }
   .blog-post-row {
