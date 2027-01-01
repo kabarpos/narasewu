@@ -20,6 +20,8 @@ const EnvSchema = z.object({
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(RATE_LIMIT.AUTH_MAX_REQUESTS),
   AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(RATE_LIMIT.AUTH_WINDOW_MS),
   MAX_JSON_BODY_BYTES: z.coerce.number().int().positive().default(SECURITY.MAX_JSON_BODY_BYTES),
+  MEDIA_MAX_UPLOAD_BYTES: z.coerce.number().int().positive().max(67_108_864).default(10 * 1024 * 1024),
+  MEDIA_USER_QUOTA_BYTES: z.coerce.number().int().positive().default(512 * 1024 * 1024),
   TRUST_PROXY: z.enum(['true', 'false']).default('false'),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(1).max(10).default(1),
 });

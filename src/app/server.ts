@@ -53,6 +53,7 @@ import composeUsersServer from './bindings/users.server';
 import composeActivityServer, { createActivityRecorder } from './bindings/activity.server';
 import composeSettingsServer from './bindings/settings.server';
 import composeBlogServer from './bindings/blog.server';
+import composeMediaServer from './bindings/media.server';
 import { healthRoutes } from '../features/health';
 import { publicPageCache } from './public-cache';
 import type { PublicDataLoader, PublicRenderResult, renderPublicRoute } from './entry-server';
@@ -476,6 +477,7 @@ composeUsersServer(app, { activity });
 composeActivityServer(app);
 composeSettingsServer(app);
 composeBlogServer(app);
+composeMediaServer(app);
 // Live updates for signed-in browsers; Auth decides who is listening and
 // whether they meet a topic's rule, as it does for every guarded route.
 app.get(

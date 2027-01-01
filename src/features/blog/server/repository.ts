@@ -93,6 +93,14 @@ export function getPostById(id: string): BlogPost | undefined {
   return row ? fromRow(row) : undefined;
 }
 
+/** Whether any published post references this media id in its body, making its file public. B1 adds cover_media_id to this check; B3's image blocks reference media ids in the same JSON. */
+export function publishedPostReferencesMedia(mediaId: string): boolean {
+  const row = getDatabase()
+    .prepare("SELECT 1 AS found FROM blog_posts WHERE status = 'published' AND body_json LIKE ? LIMIT 1")
+    .get(`%${mediaId}%`) as { found: number } | undefined;
+  return row !== undefined;
+}
+
 export function getPostBySlug(slug: string): BlogPost | undefined {
   const row = getDatabase()
     .prepare(`SELECT ${POST_COLUMNS} FROM blog_posts WHERE slug = ?`)
