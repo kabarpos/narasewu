@@ -1,11 +1,19 @@
 import { hc } from 'hono/client';
 import type {
+  BlogCategoryCreateInput,
+  BlogCategoryListResponse,
+  BlogCategoryResponse,
+  BlogCategoryUpdateInput,
   BlogDeleteResponse,
   BlogListResponse,
   BlogPostCreateInput,
   BlogPostResponse,
   BlogPostUpdateInput,
   BlogStatus,
+  BlogTagCreateInput,
+  BlogTagListResponse,
+  BlogTagResponse,
+  BlogTagUpdateInput,
 } from '../contract';
 import type { createBlogRoutes } from '..';
 import type { BlogWebCsrf } from './host';
@@ -20,6 +28,24 @@ export interface BlogClient {
   create(input: BlogPostCreateInput): Promise<BlogPostResponse>;
   update(id: string, input: BlogPostUpdateInput): Promise<BlogPostResponse>;
   remove(id: string): Promise<BlogDeleteResponse>;
+  /** Categories that have at least one published post. */
+  listCategories(): Promise<BlogCategoryListResponse>;
+  /** Tags that have at least one published post. */
+  listTags(): Promise<BlogTagListResponse>;
+  /** Published posts in one category archive. */
+  listByCategory(slug: string, input?: { page?: number; limit?: number }): Promise<BlogListResponse>;
+  /** Published posts in one tag archive. */
+  listByTag(slug: string, input?: { page?: number; limit?: number }): Promise<BlogListResponse>;
+  /** Every category with counts, for the admin taxonomy manager. */
+  listAdminCategories(): Promise<BlogCategoryListResponse>;
+  createCategory(input: BlogCategoryCreateInput): Promise<BlogCategoryResponse>;
+  updateCategory(id: string, input: BlogCategoryUpdateInput): Promise<BlogCategoryResponse>;
+  deleteCategory(id: string): Promise<BlogDeleteResponse>;
+  /** Every tag with counts, for the admin taxonomy manager. */
+  listAdminTags(): Promise<BlogTagListResponse>;
+  createTag(input: BlogTagCreateInput): Promise<BlogTagResponse>;
+  updateTag(id: string, input: BlogTagUpdateInput): Promise<BlogTagResponse>;
+  deleteTag(id: string): Promise<BlogDeleteResponse>;
 }
 
 export interface BlogClientOptions {
@@ -67,5 +93,36 @@ export function createBlogClient(options: BlogClientOptions = {}): BlogClient {
     update: async (id, input) =>
       (await api[':id'].$put({ param: { id }, json: input })).json() as unknown as BlogPostResponse,
     remove: async (id) => (await api[':id'].$delete({ param: { id } })).json() as unknown as BlogDeleteResponse,
+    listCategories: async () => (await api.categories.$get()).json() as unknown as BlogCategoryListResponse,
+    listTags: async () => (await api.tags.$get()).json() as unknown as BlogTagListResponse,
+    listByCategory: async (slug, { page = 1, limit = 20 } = {}) =>
+      (
+        await api.category[':slug'].$get({
+          param: { slug },
+          query: { page: String(page), limit: String(limit) },
+        })
+      ).json() as unknown as BlogListResponse,
+    listByTag: async (slug, { page = 1, limit = 20 } = {}) =>
+      (
+        await api.tag[':slug'].$get({
+          param: { slug },
+          query: { page: String(page), limit: String(limit) },
+        })
+      ).json() as unknown as BlogListResponse,
+    listAdminCategories: async () =>
+      (await api.admin.categories.$get()).json() as unknown as BlogCategoryListResponse,
+    createCategory: async (input) =>
+      (await api.admin.categories.$post({ json: input })).json() as unknown as BlogCategoryResponse,
+    updateCategory: async (id, input) =>
+      (await api.admin.categories[':id'].$patch({ param: { id }, json: input })).json() as unknown as BlogCategoryResponse,
+    deleteCategory: async (id) =>
+      (await api.admin.categories[':id'].$delete({ param: { id } })).json() as unknown as BlogDeleteResponse,
+    listAdminTags: async () => (await api.admin.tags.$get()).json() as unknown as BlogTagListResponse,
+    createTag: async (input) =>
+      (await api.admin.tags.$post({ json: input })).json() as unknown as BlogTagResponse,
+    updateTag: async (id, input) =>
+      (await api.admin.tags[':id'].$patch({ param: { id }, json: input })).json() as unknown as BlogTagResponse,
+    deleteTag: async (id) =>
+      (await api.admin.tags[':id'].$delete({ param: { id } })).json() as unknown as BlogDeleteResponse,
   };
 }

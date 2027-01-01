@@ -2,7 +2,6 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
-import vue from '@vitejs/plugin-vue';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cliRoot = path.join(projectRoot, 'src', 'cli');
@@ -118,12 +117,13 @@ async function buildCli() {
 }
 
 async function buildSsr() {
+  // Load the app config (rather than configFile:false) so plugin-vue assigns
+  // the same scoped-style ids as the client build; mismatched ids leave
+  // SSR HTML unstyled until hydration.
   await build({
-    configFile: false,
-    plugins: [vue({ template: { transformAssetUrls: { includeAbsolute: false } } })],
+    configFile: path.join(projectRoot, 'vite.config.mjs'),
     publicDir: false,
     logLevel: 'warn',
-    resolve: { alias: sharedAliases },
     build: {
       ssr: path.join(projectRoot, 'src/app/entry-server.ts'),
       outDir: path.join(projectRoot, 'build'),

@@ -7,6 +7,8 @@ export interface BlogServerHost {
   /** The rule each capability requires; Blog enforces them through `allows`. */
   readonly access: BlogAccess;
   allows(actorId: string, rule: AccessRule): boolean;
+  /** Whether this actor may attach the given media as a cover (owns it, or holds media.manage-all). */
+  coverMediaAvailable?(mediaId: string, actorId: string): boolean;
   /** Display name for a post author, resolved by the application binding (Auth owns accounts). */
   resolveAuthorName?(authorId: string): string | null;
   /** Whether the blog module is switched on for this install; when off, every blog route answers MODULE_DISABLED. */

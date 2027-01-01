@@ -4,16 +4,21 @@ import { RouterLink } from 'vue-router';
 import {
   BLOG_STALE_REVISION,
   type BlogBlock,
+  type BlogCategory,
   type BlogPost,
   type BlogPostResponse,
   type BlogStatus,
+  type BlogTag,
 } from '../../contract';
 import NaraSelect from '../../../../shared/ui/NaraSelect.vue';
 import { createBlogClient } from '../client';
+import { createMediaClient } from '../../../media/web';
+import type { MediaItem } from '../../../media';
 import type { BlogWebHost } from '../host';
 
 const props = defineProps<{ host: BlogWebHost }>();
 const client = createBlogClient({ csrf: props.host.csrf });
+const mediaClient = createMediaClient({ csrf: props.host.media.csrf });
 
 const posts = ref<BlogPost[]>([]);
 const isLoading = ref(false);
@@ -38,7 +43,34 @@ const form = reactive({
   status: 'draft' as BlogStatus,
   seoTitle: '',
   seoDescription: '',
+  coverMediaId: null as string | null,
+  sticky: false,
+  categoryIds: [] as string[],
+  tagIds: [] as string[],
 });
+
+const selectedCover = ref<MediaItem | null>(null);
+const availableCategories = ref<BlogCategory[]>([]);
+const availableTags = ref<BlogTag[]>([]);
+
+function onCoverSelect(media: MediaItem): void {
+  selectedCover.value = media;
+  form.coverMediaId = media.id;
+}
+
+function clearCover(): void {
+  selectedCover.value = null;
+  form.coverMediaId = null;
+}
+
+async function loadTaxonomies(): Promise<void> {
+  const [categoriesResponse, tagsResponse] = await Promise.all([
+    client.listAdminCategories().catch(() => null),
+    client.listAdminTags().catch(() => null),
+  ]);
+  if (categoriesResponse?.success) availableCategories.value = categoriesResponse.data.categories;
+  if (tagsResponse?.success) availableTags.value = tagsResponse.data.tags;
+}
 
 function slugify(title: string): string {
   return title
@@ -138,6 +170,11 @@ function resetForm(): void {
   form.status = 'draft';
   form.seoTitle = '';
   form.seoDescription = '';
+  form.coverMediaId = null;
+  form.sticky = false;
+  form.categoryIds = [];
+  form.tagIds = [];
+  selectedCover.value = null;
 }
 
 function startEdit(post: BlogPost): void {
@@ -151,6 +188,19 @@ function startEdit(post: BlogPost): void {
   form.status = post.status;
   form.seoTitle = post.seoTitle ?? '';
   form.seoDescription = post.seoDescription ?? '';
+  form.coverMediaId = post.coverMediaId;
+  form.sticky = post.sticky;
+  form.categoryIds = post.categories.map((category) => category.id);
+  form.tagIds = post.tags.map((tag) => tag.id);
+  selectedCover.value = null;
+  if (post.coverMediaId) {
+    void mediaClient
+      .getById(post.coverMediaId)
+      .then((response) => {
+        if (response.success) selectedCover.value = response.data.media;
+      })
+      .catch(() => undefined);
+  }
   errorMessage.value = '';
   noticeMessage.value = '';
 }
@@ -180,8 +230,8 @@ async function save(): Promise<void> {
   errorMessage.value = '';
   noticeMessage.value = '';
   const body = parseBody(form.bodyText);
-  if (!form.title.trim() || !form.slug.trim() || !form.excerpt.trim()) {
-    errorMessage.value = 'Title, slug, and excerpt are required.';
+  if (!form.title.trim() || !form.slug.trim()) {
+    errorMessage.value = 'Title and slug are required.';
     return;
   }
   if (body.length === 0) {
@@ -196,6 +246,10 @@ async function save(): Promise<void> {
     status: form.status,
     seoTitle: form.seoTitle.trim() || undefined,
     seoDescription: form.seoDescription.trim() || undefined,
+    coverMediaId: form.coverMediaId ?? null,
+    sticky: form.sticky,
+    categoryIds: [...form.categoryIds],
+    tagIds: [...form.tagIds],
   };
   isSaving.value = true;
   try {
@@ -241,8 +295,91 @@ async function remove(post: BlogPost): Promise<void> {
   }
 }
 
+const taxKindOptions: Array<{ value: 'category' | 'tag'; label: string }> = [
+  { value: 'category', label: 'Category' },
+  { value: 'tag', label: 'Tag' },
+];
+const taxForm = reactive({
+  kind: 'category' as 'category' | 'tag',
+  name: '',
+  slug: '',
+  description: '',
+  editingId: null as string | null,
+  revision: 1,
+});
+const taxError = ref('');
+
+function resetTaxForm(): void {
+  taxForm.name = '';
+  taxForm.slug = '';
+  taxForm.description = '';
+  taxForm.editingId = null;
+  taxForm.revision = 1;
+  taxError.value = '';
+}
+
+function startTaxEdit(kind: 'category' | 'tag', item: BlogCategory | BlogTag): void {
+  taxForm.kind = kind;
+  taxForm.name = item.name;
+  taxForm.slug = item.slug;
+  taxForm.description = item.description;
+  taxForm.editingId = item.id;
+  taxForm.revision = item.revision;
+  taxError.value = '';
+}
+
+async function saveTaxonomy(): Promise<void> {
+  taxError.value = '';
+  if (!taxForm.name.trim()) {
+    taxError.value = 'Name is required.';
+    return;
+  }
+  const input = {
+    name: taxForm.name.trim(),
+    slug: taxForm.slug.trim() || undefined,
+    description: taxForm.description.trim(),
+  };
+  const response =
+    taxForm.kind === 'category'
+      ? taxForm.editingId
+        ? await client.updateCategory(taxForm.editingId, { ...input, revision: taxForm.revision })
+        : await client.createCategory(input)
+      : taxForm.editingId
+        ? await client.updateTag(taxForm.editingId, { ...input, revision: taxForm.revision })
+        : await client.createTag(input);
+  if (!response.success) {
+    if ('current' in response) {
+      taxError.value = 'This entry changed since you opened it. Reloaded the latest values.';
+      await loadTaxonomies();
+      const fresh = (taxForm.kind === 'category' ? availableCategories.value : availableTags.value).find(
+        (entry) => entry.id === taxForm.editingId,
+      );
+      if (fresh) startTaxEdit(taxForm.kind, fresh);
+    } else {
+      taxError.value = response.message;
+    }
+    return;
+  }
+  resetTaxForm();
+  await loadTaxonomies();
+}
+
+async function deleteTaxonomy(kind: 'category' | 'tag', item: BlogCategory | BlogTag): Promise<void> {
+  if (!window.confirm(`Delete "${item.name}"? Posts keep their content, only the link is removed.`)) return;
+  const response = kind === 'category' ? await client.deleteCategory(item.id) : await client.deleteTag(item.id);
+  if (!response.success) {
+    taxError.value = response.message;
+    return;
+  }
+  if (kind === 'category') form.categoryIds = form.categoryIds.filter((id) => id !== item.id);
+  else form.tagIds = form.tagIds.filter((id) => id !== item.id);
+  if (taxForm.editingId === item.id) resetTaxForm();
+  await loadTaxonomies();
+}
+
 onMounted(() => {
   void load();
+  void loadTaxonomies();
 });
 </script>
 
@@ -285,7 +422,8 @@ onMounted(() => {
           </div>
           <label>
             <span>Excerpt</span>
-            <textarea v-model="form.excerpt" rows="3" maxlength="500" required></textarea>
+            <textarea v-model="form.excerpt" rows="3" maxlength="500"></textarea>
+            <small>Leave blank to auto-fill from the first paragraph.</small>
           </label>
           <label>
             <span>Body</span>
@@ -302,6 +440,46 @@ onMounted(() => {
               <input v-model="form.seoDescription" type="text" maxlength="320">
             </label>
           </div>
+          <div class="blog-cover">
+            <span class="blog-field-label">Cover image</span>
+            <img
+              v-if="selectedCover"
+              :src="selectedCover.sizes.medium?.url ?? selectedCover.url"
+              :alt="selectedCover.altText || selectedCover.title"
+              class="blog-cover-preview"
+            >
+            <div class="blog-cover-actions">
+              <component
+                :is="host.mediaPicker"
+                :host="host.media"
+                :model-value="form.coverMediaId"
+                label="Choose image"
+                @select="onCoverSelect"
+              />
+              <button v-if="selectedCover" type="button" class="blog-btn blog-btn--sm" @click="clearCover">Remove</button>
+            </div>
+            <small>Optional. Shown at the top of the article and in social previews. Images come from your media library.</small>
+          </div>
+          <fieldset class="blog-tax">
+            <legend>Categories</legend>
+            <p v-if="availableCategories.length === 0" class="blog-muted">No categories yet — add one in Categories &amp; tags below.</p>
+            <label v-for="category in availableCategories" :key="category.id" class="blog-check">
+              <input v-model="form.categoryIds" type="checkbox" :value="category.id">
+              {{ category.name }} <small>(/{{ category.slug }})</small>
+            </label>
+          </fieldset>
+          <fieldset class="blog-tax">
+            <legend>Tags</legend>
+            <p v-if="availableTags.length === 0" class="blog-muted">No tags yet — add one in Categories &amp; tags below.</p>
+            <label v-for="tag in availableTags" :key="tag.id" class="blog-check">
+              <input v-model="form.tagIds" type="checkbox" :value="tag.id">
+              {{ tag.name }} <small>(/{{ tag.slug }})</small>
+            </label>
+          </fieldset>
+          <label class="blog-check">
+            <input v-model="form.sticky" type="checkbox">
+            Sticky — keep at the top of the blog index
+          </label>
           <div class="blog-form-actions">
             <button type="submit" class="blog-btn blog-btn--primary" :disabled="isSaving">
               {{ isSaving ? 'Saving…' : editingId ? 'Save changes' : 'Create post' }}
@@ -309,6 +487,68 @@ onMounted(() => {
             <button v-if="editingId" type="button" class="blog-btn" @click="resetForm">Cancel edit</button>
           </div>
         </form>
+      </section>
+
+      <section class="blog-panel" aria-label="Categories and tags">
+        <h2>Categories &amp; tags</h2>
+        <p v-if="taxError" role="alert" class="blog-error">{{ taxError }}</p>
+        <form class="blog-form" @submit.prevent="saveTaxonomy">
+          <div class="blog-form-row">
+            <label>
+              <span>Type</span>
+              <NaraSelect v-model="taxForm.kind" :options="taxKindOptions" aria-label="Taxonomy type" />
+            </label>
+            <label>
+              <span>Name</span>
+              <input v-model="taxForm.name" type="text" maxlength="80" required>
+            </label>
+          </div>
+          <div class="blog-form-row">
+            <label>
+              <span>Slug (optional)</span>
+              <input v-model="taxForm.slug" type="text" maxlength="80" placeholder="Auto from name">
+            </label>
+            <label>
+              <span>Description (optional)</span>
+              <input v-model="taxForm.description" type="text" maxlength="500">
+            </label>
+          </div>
+          <div class="blog-form-actions">
+            <button type="submit" class="blog-btn blog-btn--primary">
+              {{ taxForm.editingId ? 'Save changes' : taxForm.kind === 'category' ? 'Create category' : 'Create tag' }}
+            </button>
+            <button v-if="taxForm.editingId" type="button" class="blog-btn" @click="resetTaxForm">Cancel edit</button>
+          </div>
+        </form>
+
+        <div class="blog-tax-lists">
+          <div>
+            <h3>Categories</h3>
+            <p v-if="availableCategories.length === 0" class="blog-muted">None yet.</p>
+            <ul v-else class="blog-tax-list">
+              <li v-for="category in availableCategories" :key="category.id">
+                <span><strong>{{ category.name }}</strong> <small>/{{ category.slug }} · {{ category.postCount }} post{{ category.postCount === 1 ? '' : 's' }}</small></span>
+                <span class="blog-list-actions">
+                  <button type="button" class="blog-btn blog-btn--sm" @click="startTaxEdit('category', category)">Edit</button>
+                  <button type="button" class="blog-btn blog-btn--sm blog-btn--danger" @click="deleteTaxonomy('category', category)">Delete</button>
+                </span>
+              </li>
+            </ul>
+          </div>
+          <div>
+            <h3>Tags</h3>
+            <p v-if="availableTags.length === 0" class="blog-muted">None yet.</p>
+            <ul v-else class="blog-tax-list">
+              <li v-for="tag in availableTags" :key="tag.id">
+                <span><strong>{{ tag.name }}</strong> <small>/{{ tag.slug }} · {{ tag.postCount }} post{{ tag.postCount === 1 ? '' : 's' }}</small></span>
+                <span class="blog-list-actions">
+                  <button type="button" class="blog-btn blog-btn--sm" @click="startTaxEdit('tag', tag)">Edit</button>
+                  <button type="button" class="blog-btn blog-btn--sm blog-btn--danger" @click="deleteTaxonomy('tag', tag)">Delete</button>
+                </span>
+              </li>
+            </ul>
+          </div>
+        </div>
       </section>
 
       <p v-if="isLoading" class="blog-muted">Loading posts…</p>
@@ -321,6 +561,7 @@ onMounted(() => {
               <strong>{{ post.title }}</strong>
               <span class="blog-list-meta">/{{ post.slug }} · {{ dateLabel(post.updatedAt) }}</span>
             </div>
+            <span v-if="post.sticky" class="blog-badge">Pinned</span>
             <span class="blog-badge" :data-status="post.status">{{ post.status }}</span>
             <div class="blog-list-actions">
               <button type="button" class="blog-btn blog-btn--sm" @click="startEdit(post)">Edit</button>
@@ -416,4 +657,19 @@ onMounted(() => {
 .blog-notice { margin-top: 16px; color: var(--nara-muted); }
 .blog-error { margin-top: 16px; color: var(--nara-danger); }
 .blog-muted { color: var(--nara-muted); }
+.blog-cover { display: flex; flex-direction: column; gap: 10px; }
+.blog-field-label { color: var(--nara-muted); font-size: 13px; font-weight: 550; }
+.blog-cover-preview { width: 100%; max-height: 220px; object-fit: cover; border: 1px solid var(--nara-line); border-radius: 16px; background: var(--nara-surface-soft); }
+.blog-cover-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.blog-cover small, .blog-tax small { color: var(--nara-faint); }
+.blog-tax { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0; padding: 14px 16px; border: 1px solid var(--nara-line); border-radius: 16px; }
+.blog-tax legend { padding: 0 6px; color: var(--nara-muted); font-size: 13px; font-weight: 600; }
+.blog-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 500; cursor: pointer; }
+.blog-check input { width: 17px; height: 17px; accent-color: var(--nara-ink); cursor: pointer; }
+.blog-tax-lists { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 18px; }
+@media (max-width: 720px) { .blog-tax-lists { grid-template-columns: 1fr; } }
+.blog-tax-lists h3 { margin: 0 0 8px; font-size: 14px; }
+.blog-tax-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.blog-tax-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid var(--nara-line); font-size: 13.5px; }
+.blog-tax-list small { color: var(--nara-faint); }
 </style>

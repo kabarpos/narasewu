@@ -18,6 +18,12 @@ const post: BlogPost = {
   seoDescription: null,
   authorId: 'author-1',
   authorName: 'Jane Doe',
+  coverMediaId: 'media-cover-1',
+  coverUrl: '/api/media/media-cover-1/medium',
+  coverAlt: 'Blue rectangle',
+  sticky: false,
+  categories: [{ id: 'cat-1', name: 'Tech', slug: 'tech' }],
+  tags: [],
   revision: 1,
   publishedAt: 1_700_000_000,
   createdAt: 1_700_000_000,
@@ -32,8 +38,15 @@ const settings: Record<string, unknown> = {
   'seo.og_image': '',
 };
 
-const loadData: PublicDataLoader = (routeName, slug) => {
-  if (routeName === 'blog') return { settings, posts: [post] };
+const loadData: PublicDataLoader = (routeName, slug, query) => {
+  if (routeName === 'blog') {
+    return { settings, posts: [post], page: query?.page ?? 1, totalPages: 2, categories: [] };
+  }
+  if (routeName === 'blog-category') {
+    return slug === 'tech'
+      ? { settings, posts: [post], page: query?.page ?? 1, totalPages: 1, archiveTitle: 'Tech' }
+      : { settings, posts: [], page: query?.page ?? 1, totalPages: 1 };
+  }
   if (routeName === 'blog-post') return { settings, post: slug === post.slug ? post : null };
   return { settings };
 };
@@ -84,6 +97,22 @@ describe('public SSR rendering', () => {
     const missingPath = await renderPublicRoute('/definitely-not-here', loadData);
     expect(missingPath.status).toBe(404);
     expect(missingPath.html).toContain('Page');
+  });
+
+  it('renders category archives and paginated canonical URLs', async () => {
+    const archive = await renderPublicRoute('/blog/category/tech', loadData);
+    expect(archive.status).toBe(200);
+    expect(archive.head).toContain('<title>Tech —');
+    expect(archive.head).toContain('/blog/category/tech');
+    expect(archive.state.archiveTitle).toBe('Tech');
+
+    const missing = await renderPublicRoute('/blog/category/nope', loadData);
+    expect(missing.status).toBe(404);
+
+    const pageTwo = await renderPublicRoute('/blog?page=2', loadData);
+    expect(pageTwo.head).toContain('/blog?page=2');
+    expect(pageTwo.head).toContain('Page 2');
+    expect(pageTwo.state.page).toBe(2);
   });
 
   it('leaves authenticated routes to the SPA bundle', async () => {

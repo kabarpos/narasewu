@@ -1,5 +1,7 @@
 import type { RouteRecordRaw } from 'vue-router';
 import { BlogAdminPage, BlogIndexPage, BlogPostPage, blogAccess, type BlogWebHost } from '../../features/blog/web';
+import { MediaPicker } from '../../features/media/web';
+import { mediaWebHost } from './media.web';
 import { csrfHeaders, ensureCsrfToken } from '../../features/auth/web';
 
 // Application-owned Auth adapter and route placement for Blog.
@@ -10,6 +12,8 @@ const blogWebHost: BlogWebHost = {
     headers: (extra) => csrfHeaders(extra),
     ensureToken: () => ensureCsrfToken(),
   },
+  media: mediaWebHost,
+  mediaPicker: MediaPicker,
 };
 
 export default [
@@ -23,6 +27,18 @@ export default [
     path: '/blog/:slug',
     name: 'blog-post',
     component: BlogPostPage,
+    meta: { module: 'blog' },
+  },
+  {
+    path: '/blog/category/:slug',
+    name: 'blog-category',
+    component: BlogIndexPage,
+    meta: { module: 'blog' },
+  },
+  {
+    path: '/blog/tag/:slug',
+    name: 'blog-tag',
+    component: BlogIndexPage,
     meta: { module: 'blog' },
   },
   {

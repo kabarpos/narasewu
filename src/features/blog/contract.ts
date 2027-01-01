@@ -88,12 +88,49 @@ export type BlogBlock = z.infer<typeof blogBlockSchema>;
 const postFields = {
   title: z.string().trim().min(1, 'Title is required').max(200),
   slug: blogSlugSchema,
-  excerpt: z.string().trim().min(1, 'Excerpt is required').max(500),
+  /** Optional: the server derives one from the first block when left blank. */
+  excerpt: z.string().trim().max(500).default(''),
   body: z.array(blogBlockSchema).min(1, 'Body needs at least one block').max(200),
   status: blogStatusSchema.default('draft'),
   seoTitle: z.string().trim().max(200).optional(),
   seoDescription: z.string().trim().max(320).optional(),
+  coverMediaId: z.string().trim().min(1).max(100).nullable().optional(),
+  sticky: z.boolean().default(false),
+  categoryIds: z.array(z.string().min(1)).max(20).default([]),
+  tagIds: z.array(z.string().min(1)).max(20).default([]),
 };
+
+export const taxonomySlugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(1, 'Slug is required')
+  .max(80, 'Slug must be at most 80 characters')
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug must be lowercase words separated by hyphens');
+
+const taxonomyFields = {
+  name: z.string().trim().min(1, 'Name is required').max(80),
+  slug: taxonomySlugSchema.optional(),
+  description: z.string().trim().max(500).default(''),
+};
+
+export const blogCategoryCreateSchema = z.strictObject(taxonomyFields);
+export type BlogCategoryCreateInput = z.infer<typeof blogCategoryCreateSchema>;
+
+export const blogCategoryUpdateSchema = z.strictObject({
+  ...taxonomyFields,
+  revision: z.number().int().positive(),
+});
+export type BlogCategoryUpdateInput = z.infer<typeof blogCategoryUpdateSchema>;
+
+export const blogTagCreateSchema = z.strictObject(taxonomyFields);
+export type BlogTagCreateInput = z.infer<typeof blogTagCreateSchema>;
+
+export const blogTagUpdateSchema = z.strictObject({
+  ...taxonomyFields,
+  revision: z.number().int().positive(),
+});
+export type BlogTagUpdateInput = z.infer<typeof blogTagUpdateSchema>;
 
 export const blogPostCreateSchema = z.strictObject(postFields);
 export type BlogPostCreateInput = z.infer<typeof blogPostCreateSchema>;
@@ -113,6 +150,24 @@ export const blogQuerySchema = z.object({
 });
 export type BlogQuery = z.infer<typeof blogQuerySchema>;
 
+const taxonomyRefSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  slug: z.string(),
+});
+
+const blogTaxonomySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  slug: z.string(),
+  description: z.string(),
+  postCount: z.number().int().nonnegative(),
+  publishedCount: z.number().int().nonnegative(),
+  revision: z.number().int().positive(),
+  createdAt: z.number().int().nonnegative(),
+  updatedAt: z.number().int().nonnegative(),
+});
+
 const blogPostSchema = z.object({
   id: z.string(),
   slug: z.string(),
@@ -124,6 +179,12 @@ const blogPostSchema = z.object({
   seoDescription: z.string().nullable(),
   authorId: z.string(),
   authorName: z.string().nullable(),
+  coverMediaId: z.string().nullable(),
+  coverUrl: z.string().nullable(),
+  coverAlt: z.string().nullable(),
+  sticky: z.boolean(),
+  categories: z.array(taxonomyRefSchema),
+  tags: z.array(taxonomyRefSchema),
   revision: z.number().int().positive(),
   publishedAt: z.number().int().nonnegative().nullable(),
   createdAt: z.number().int().nonnegative(),
@@ -154,6 +215,26 @@ export function blogResponseSchemas() {
       message: z.string(),
       data: z.object({ post: blogPostSchema }),
     }),
+    categoryListSuccess: z.object({
+      success: z.literal(true),
+      message: z.string(),
+      data: z.object({ categories: z.array(blogTaxonomySchema) }),
+    }),
+    tagListSuccess: z.object({
+      success: z.literal(true),
+      message: z.string(),
+      data: z.object({ tags: z.array(blogTaxonomySchema) }),
+    }),
+    categorySuccess: z.object({
+      success: z.literal(true),
+      message: z.string(),
+      data: z.object({ category: blogTaxonomySchema }),
+    }),
+    tagSuccess: z.object({
+      success: z.literal(true),
+      message: z.string(),
+      data: z.object({ tag: blogTaxonomySchema }),
+    }),
     deletedSuccess: z.object({
       success: z.literal(true),
       message: z.string(),
@@ -165,12 +246,30 @@ export function blogResponseSchemas() {
       code: z.literal(BLOG_STALE_REVISION),
       current: blogPostSchema,
     }),
+    categoryStale: z.object({
+      success: z.literal(false),
+      message: z.string(),
+      code: z.literal(BLOG_STALE_REVISION),
+      current: blogTaxonomySchema,
+    }),
+    tagStale: z.object({
+      success: z.literal(false),
+      message: z.string(),
+      code: z.literal(BLOG_STALE_REVISION),
+      current: blogTaxonomySchema,
+    }),
     error: errorSchema,
   };
 }
 
 type BlogResponseSchemas = ReturnType<typeof blogResponseSchemas>;
 export type BlogPost = z.infer<BlogResponseSchemas['postSuccess']>['data']['post'];
+export type BlogCategory = z.infer<BlogResponseSchemas['categorySuccess']>['data']['category'];
+export type BlogTag = z.infer<BlogResponseSchemas['tagSuccess']>['data']['tag'];
+export type BlogCategoryListSuccess = z.infer<BlogResponseSchemas['categoryListSuccess']>;
+export type BlogTagListSuccess = z.infer<BlogResponseSchemas['tagListSuccess']>;
+export type BlogCategorySuccess = z.infer<BlogResponseSchemas['categorySuccess']>;
+export type BlogTagSuccess = z.infer<BlogResponseSchemas['tagSuccess']>;
 export type BlogListSuccess = z.infer<BlogResponseSchemas['listSuccess']>;
 export type BlogPostSuccess = z.infer<BlogResponseSchemas['postSuccess']>;
 export type BlogDeletedSuccess = z.infer<BlogResponseSchemas['deletedSuccess']>;
@@ -179,3 +278,9 @@ export type BlogError = z.infer<BlogResponseSchemas['error']>;
 export type BlogListResponse = BlogListSuccess | BlogError;
 export type BlogPostResponse = BlogPostSuccess | StaleBlogPostError | BlogError;
 export type BlogDeleteResponse = BlogDeletedSuccess | BlogError;
+export type BlogCategoryListResponse = BlogCategoryListSuccess | BlogError;
+export type BlogTagListResponse = BlogTagListSuccess | BlogError;
+export type StaleBlogCategoryError = z.infer<BlogResponseSchemas['categoryStale']>;
+export type StaleBlogTagError = z.infer<BlogResponseSchemas['tagStale']>;
+export type BlogCategoryResponse = BlogCategorySuccess | StaleBlogCategoryError | BlogError;
+export type BlogTagResponse = BlogTagSuccess | StaleBlogTagError | BlogError;

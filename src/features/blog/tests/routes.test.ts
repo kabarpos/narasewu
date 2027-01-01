@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import sharp from 'sharp';
 import { app } from '../../../app/server';
-import { grantAdmin, signUp } from '../../../app/tests/personas';
+import { grantAdmin, grantPermissions, signUp } from '../../../app/tests/personas';
 import { csrfHeaders, issueCsrf } from '../../../shared/security/tests/helpers';
 import type { Persona } from '../../../app/tests/personas';
 import type { BlogPost, BlogPostResponse } from '../contract';
@@ -32,6 +33,21 @@ async function authedRequest(persona: Persona, method: string, pathname: string,
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+}
+
+async function uploadMedia(persona: Persona, width = 800, height = 600): Promise<{ id: string }> {
+  const bytes = await sharp({
+    create: { width, height, channels: 3, background: { r: 37, g: 99, b: 235 } },
+  })
+    .png()
+    .toBuffer();
+  const csrf = await issueCsrf(app, persona.cookie);
+  const form = new FormData();
+  form.append('file', new File([new Uint8Array(bytes)], 'cover.png', { type: 'image/png' }));
+  const response = await app.request('/api/media', { method: 'POST', headers: csrfHeaders(csrf), body: form });
+  expect(response.status).toBe(201);
+  const payload = (await response.json()) as { data: { media: { id: string } } };
+  return payload.data.media;
 }
 
 async function createAs(persona: Persona, slug: string, status: 'draft' | 'published' = 'draft'): Promise<BlogPost> {
@@ -204,5 +220,80 @@ describe('blog capability', () => {
 
     await setBlogEnabled(true);
     expect((await app.request(`/api/blog/by-slug/${slug}`)).status).toBe(200);
+  });
+
+  it('supports categories, tags, cover, sticky ordering, and auto excerpt', async () => {
+    const admin = await signUp();
+    grantAdmin(admin.id);
+
+    const categoryResponse = await authedRequest(admin, 'POST', '/api/blog/admin/categories', {
+      name: 'Tech News',
+      description: 'All the tech',
+    });
+    expect(categoryResponse.status).toBe(201);
+    const categoryPayload = (await categoryResponse.json()) as { data: { category: { id: string; slug: string } } };
+    expect(categoryPayload.data.category.slug).toBe('tech-news');
+    const duplicateCategory = await authedRequest(admin, 'POST', '/api/blog/admin/categories', { name: 'Tech News' });
+    expect(duplicateCategory.status).toBe(409);
+
+    const tagResponse = await authedRequest(admin, 'POST', '/api/blog/admin/tags', { name: 'AI' });
+    expect(tagResponse.status).toBe(201);
+    const tagPayload = (await tagResponse.json()) as { data: { tag: { id: string; slug: string } } };
+    expect(tagPayload.data.tag.slug).toBe('ai');
+
+    const cover = await uploadMedia(admin);
+    const slug = uniqueSlug('taxonomy-post');
+    const created = await authedRequest(admin, 'POST', '/api/blog', {
+      ...baseInput(slug),
+      excerpt: '',
+      status: 'published',
+      coverMediaId: cover.id,
+      sticky: true,
+      categoryIds: [categoryPayload.data.category.id],
+      tagIds: [tagPayload.data.tag.id],
+    });
+    expect(created.status).toBe(201);
+    const createdPayload = (await created.json()) as { data: { post: BlogPost } };
+    const post = createdPayload.data.post;
+    expect(post.excerpt).toBe('First paragraph.');
+    expect(post.sticky).toBe(true);
+    expect(post.coverMediaId).toBe(cover.id);
+    expect(post.coverUrl).toContain(`/api/media/${cover.id}/medium`);
+    expect(post.categories).toEqual([{ id: categoryPayload.data.category.id, name: 'Tech News', slug: 'tech-news' }]);
+    expect(post.tags).toEqual([{ id: tagPayload.data.tag.id, name: 'AI', slug: 'ai' }]);
+
+    const stranger = await signUp();
+    grantPermissions(stranger.id, ['blog.create', 'blog.view']);
+    const foreignCover = await authedRequest(stranger, 'POST', '/api/blog', {
+      ...baseInput(uniqueSlug('foreign-cover')),
+      coverMediaId: cover.id,
+    });
+    expect(foreignCover.status).toBe(422);
+
+    const unknownCategory = await authedRequest(admin, 'POST', '/api/blog', {
+      ...baseInput(uniqueSlug('bad-category')),
+      categoryIds: ['missing-category-id'],
+    });
+    expect(unknownCategory.status).toBe(422);
+
+    const otherSlug = uniqueSlug('plain-post');
+    await createAs(admin, otherSlug, 'published');
+    const publicList = await app.request('/api/blog?status=published&limit=100');
+    const publicPayload = (await publicList.json()) as { data: { posts: BlogPost[] } };
+    expect(publicPayload.data.posts[0]?.id).toBe(post.id);
+
+    const archive = await app.request('/api/blog/category/tech-news');
+    expect(archive.status).toBe(200);
+    const archivePayload = (await archive.json()) as { data: { posts: BlogPost[] } };
+    expect(archivePayload.data.posts.some((candidate) => candidate.id === post.id)).toBe(true);
+    expect((await app.request('/api/blog/category/nope')).status).toBe(404);
+
+    const categoriesResponse = await app.request('/api/blog/categories');
+    const categoriesPayload = (await categoriesResponse.json()) as {
+      data: { categories: Array<{ slug: string; publishedCount: number }> };
+    };
+    expect(categoriesPayload.data.categories).toContainEqual(
+      expect.objectContaining({ slug: 'tech-news', publishedCount: expect.any(Number) }),
+    );
   });
 });

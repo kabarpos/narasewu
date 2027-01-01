@@ -9,6 +9,7 @@ import {
   SESSION_COOKIE_NAME,
 } from '../../features/auth';
 import { publicPageCache } from '../public-cache';
+import { getMediaById, mediaAccess } from '../../features/media';
 import { listPublicSettings } from '../../features/settings';
 
 // Auth owns the permission rows; it writes blog.view/create/edit/delete at startup.
@@ -29,6 +30,11 @@ const blogServerHost: BlogServerHost = {
   onPostChanged: (slug) => publicPageCache.invalidateBlog(slug),
   resolveAuthorName: (authorId) => findAccountById(authorId)?.name ?? null,
   isEnabled: () => listPublicSettings()['modules.blog_enabled'] !== false,
+  coverMediaAvailable: (mediaId, actorId) => {
+    const media = getMediaById(mediaId);
+    if (!media) return false;
+    return media.ownerId === actorId || isAllowed(actorId, mediaAccess('media').manageAll);
+  },
 };
 
 const blogRoutes = createBlogRoutes(blogServerHost);

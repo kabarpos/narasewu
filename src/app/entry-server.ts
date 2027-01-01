@@ -18,7 +18,7 @@ import {
   type SeoHeadInput,
 } from './seo';
 import { env } from '../shared/config';
-import type { BlogBlock, BlogPost } from '../features/blog';
+import type { BlogBlock, BlogCategory, BlogPost } from '../features/blog';
 import type { BlogSsrState } from '../features/blog/web';
 
 /**
@@ -31,9 +31,19 @@ export interface PublicRouteData {
   settings: Record<string, unknown>;
   posts?: BlogPost[];
   post?: BlogPost | null;
+  page?: number;
+  totalPages?: number;
+  archiveTitle?: string;
+  categories?: BlogCategory[];
 }
 
-export type PublicDataLoader = (routeName: string, slug?: string) => PublicRouteData;
+export interface PublicRouteQuery {
+  page: number;
+  categorySlug?: string;
+  tagSlug?: string;
+}
+
+export type PublicDataLoader = (routeName: string, slug?: string, query?: PublicRouteQuery) => PublicRouteData;
 
 export interface PublicRenderResult {
   ssr: boolean;
@@ -68,8 +78,17 @@ export async function renderPublicRoute(url: string, loadData: PublicDataLoader)
     return { ssr: false, status: 200, html: '', head: '', lang: 'id', state: {}, route: '' };
   }
 
-  const slugForLoader = route.name === 'blog-post' ? String(route.params.slug ?? '') : undefined;
-  const data = loadData(String(route.name ?? ''), slugForLoader);
+  const pageParam = Number(route.query.page);
+  const page = Number.isInteger(pageParam) && pageParam > 0 ? pageParam : 1;
+  const slugForLoader =
+    route.name === 'blog-post' || route.name === 'blog-category' || route.name === 'blog-tag'
+      ? String(route.params.slug ?? '')
+      : undefined;
+  const data = loadData(String(route.name ?? ''), slugForLoader, {
+    page,
+    categorySlug: route.name === 'blog-category' ? slugForLoader : undefined,
+    tagSlug: route.name === 'blog-tag' ? slugForLoader : undefined,
+  });
   const settings = data.settings;
   const siteName = textSetting(settings, 'site.name', 'Nara');
   const seoDescription = textSetting(settings, 'seo.description', '');
@@ -82,10 +101,13 @@ export async function renderPublicRoute(url: string, loadData: PublicDataLoader)
 
   if (route.name === 'blog') {
     state.posts = data.posts ?? [];
+    state.page = data.page ?? page;
+    state.totalPages = data.totalPages ?? 1;
+    state.categories = data.categories ?? [];
     head = {
-      title: `${siteName} Blog`,
+      title: page > 1 ? `${siteName} Blog — Page ${page}` : `${siteName} Blog`,
       description: seoDescription,
-      canonical: `${baseUrl}/blog`,
+      canonical: page > 1 ? `${baseUrl}/blog?page=${page}` : `${baseUrl}/blog`,
       lang,
       ogImage: ogImage || undefined,
       jsonLd: [
@@ -96,6 +118,40 @@ export async function renderPublicRoute(url: string, loadData: PublicDataLoader)
         ]),
       ],
     };
+  } else if (route.name === 'blog-category' || route.name === 'blog-tag') {
+    const isCategory = route.name === 'blog-category';
+    if (!data.archiveTitle) {
+      status = 404;
+      head = {
+        title: `Page not found — ${siteName}`,
+        description: seoDescription,
+        lang,
+        robots: 'noindex',
+      };
+    } else {
+      state.posts = data.posts ?? [];
+      state.archiveTitle = data.archiveTitle;
+      state.page = data.page ?? page;
+      state.totalPages = data.totalPages ?? 1;
+      const archiveBase = isCategory
+        ? `${baseUrl}/blog/category/${slugForLoader}`
+        : `${baseUrl}/blog/tag/${slugForLoader}`;
+      head = {
+        title: `${data.archiveTitle} — ${siteName} Blog${page > 1 ? ` — Page ${page}` : ''}`,
+        description: seoDescription,
+        canonical: page > 1 ? `${archiveBase}?page=${page}` : archiveBase,
+        lang,
+        ogImage: ogImage || undefined,
+        jsonLd: [
+          websiteJsonLd(siteName, `${baseUrl}/`, lang),
+          breadcrumbJsonLd([
+            { name: siteName, url: `${baseUrl}/` },
+            { name: 'Blog', url: `${baseUrl}/blog` },
+            { name: data.archiveTitle, url: archiveBase },
+          ]),
+        ],
+      };
+    }
   } else if (route.name === 'blog-post') {
     const post = data.post ?? undefined;
     if (post && post.status === 'published') {
@@ -108,7 +164,7 @@ export async function renderPublicRoute(url: string, loadData: PublicDataLoader)
         canonical,
         lang,
         ogType: 'article',
-        ogImage: ogImage || undefined,
+        ogImage: post.coverUrl ?? (ogImage || undefined),
         publishedAt: post.publishedAt,
         jsonLd: [
           blogPostingJsonLd({

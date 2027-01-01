@@ -1,16 +1,31 @@
 <script setup lang="ts">
-import { onMounted, ref, useSSRContext } from 'vue';
-import { RouterLink } from 'vue-router';
-import type { BlogPost } from '../../contract';
+import { computed, onMounted, ref, useSSRContext, watch } from 'vue';
+import { RouterLink, useRoute } from 'vue-router';
+import type { BlogCategory, BlogPost } from '../../contract';
 import { createBlogClient } from '../client';
 import { initialBlogState } from '../ssr';
 
+const route = useRoute();
 const client = createBlogClient();
 const ssrState = initialBlogState(useSSRContext());
 const posts = ref<BlogPost[]>(ssrState.posts ?? []);
 const fromServer = ssrState.posts !== undefined;
+const categories = ref<BlogCategory[]>(ssrState.categories ?? []);
+const archiveTitle = ref(ssrState.archiveTitle ?? '');
+const currentPage = ref(Number(route.query.page) || ssrState.page || 1);
+const totalPages = ref(ssrState.totalPages ?? 1);
 const isLoading = ref(false);
 const errorMessage = ref('');
+
+const LIMIT = 12;
+
+const mode = computed<'index' | 'category' | 'tag'>(() => {
+  if (route.name === 'blog-category') return 'category';
+  if (route.name === 'blog-tag') return 'tag';
+  return 'index';
+});
+const archiveSlug = computed(() => String(route.params.slug ?? ''));
+const heading = computed(() => (mode.value === 'index' ? 'Blog' : archiveTitle.value || archiveSlug.value));
 
 function dateLabel(post: BlogPost): string {
   const value = post.publishedAt ?? post.updatedAt;
@@ -21,12 +36,20 @@ async function load(): Promise<void> {
   isLoading.value = true;
   errorMessage.value = '';
   try {
-    const response = await client.list({ page: 1, limit: 50, status: 'published' });
+    const page = Number(route.query.page) || 1;
+    currentPage.value = page;
+    const response =
+      mode.value === 'category'
+        ? await client.listByCategory(archiveSlug.value, { page, limit: LIMIT })
+        : mode.value === 'tag'
+          ? await client.listByTag(archiveSlug.value, { page, limit: LIMIT })
+          : await client.list({ page, limit: LIMIT, status: 'published' });
     if (!response.success) {
       errorMessage.value = response.message;
       return;
     }
     posts.value = response.data.posts;
+    totalPages.value = Math.max(1, Math.ceil(response.data.total / LIMIT));
   } catch {
     errorMessage.value = 'Unable to load posts';
   } finally {
@@ -34,8 +57,45 @@ async function load(): Promise<void> {
   }
 }
 
+async function loadArchiveTitle(): Promise<void> {
+  try {
+    if (mode.value === 'category') {
+      const response = await client.listCategories();
+      if (response.success) {
+        archiveTitle.value = response.data.categories.find((item) => item.slug === archiveSlug.value)?.name ?? archiveSlug.value;
+      }
+      return;
+    }
+    const response = await client.listTags();
+    if (response.success) {
+      archiveTitle.value = response.data.tags.find((item) => item.slug === archiveSlug.value)?.name ?? archiveSlug.value;
+    }
+  } catch {
+    archiveTitle.value = archiveSlug.value;
+  }
+}
+
+async function loadCategories(): Promise<void> {
+  try {
+    const response = await client.listCategories();
+    if (response.success) categories.value = response.data.categories;
+  } catch {
+    // Chips are navigation enhancement; the post list still loads.
+  }
+}
+
+watch(
+  () => route.fullPath,
+  () => {
+    void load();
+    if (mode.value !== 'index') void loadArchiveTitle();
+  },
+);
+
 onMounted(() => {
   if (!fromServer) void load();
+  if (mode.value === 'index' && ssrState.categories === undefined) void loadCategories();
+  if (mode.value !== 'index' && ssrState.archiveTitle === undefined) void loadArchiveTitle();
 });
 </script>
 
@@ -49,19 +109,67 @@ onMounted(() => {
         </nav>
       </header>
 
-      <h1 class="blog-index-title">Blog</h1>
+      <h1 class="blog-index-title">{{ heading }}</h1>
+
+      <nav v-if="mode === 'index' && categories.length > 0" class="blog-chips" aria-label="Categories">
+        <RouterLink to="/blog" class="blog-chip blog-chip--active">All posts</RouterLink>
+        <RouterLink
+          v-for="category in categories"
+          :key="category.id"
+          :to="`/blog/category/${category.slug}`"
+          class="blog-chip"
+        >
+          {{ category.name }}
+        </RouterLink>
+      </nav>
+      <p v-else-if="mode !== 'index'" class="blog-back">
+        <RouterLink to="/blog">← All posts</RouterLink>
+      </p>
+
       <p v-if="isLoading" class="blog-muted">Loading posts…</p>
       <p v-else-if="errorMessage" role="alert" class="blog-error">{{ errorMessage }}</p>
       <p v-else-if="posts.length === 0" class="blog-muted">No posts published yet.</p>
       <div v-else class="blog-index-list">
         <article v-for="post in posts" :key="post.id" class="blog-index-item">
           <RouterLink :to="`/blog/${post.slug}`" class="blog-index-link">
+            <img
+              v-if="post.coverUrl"
+              :src="post.coverUrl"
+              :alt="post.coverAlt || post.title"
+              loading="lazy"
+              class="blog-card-cover"
+            >
             <h2>{{ post.title }}</h2>
             <p>{{ post.excerpt }}</p>
           </RouterLink>
-          <time class="blog-meta">{{ dateLabel(post) }}</time>
+          <p class="blog-card-meta">
+            <time>{{ dateLabel(post) }}</time>
+            <span v-if="post.categories.length" class="blog-card-cats">
+              <RouterLink
+                v-for="category in post.categories"
+                :key="category.id"
+                :to="`/blog/category/${category.slug}`"
+              >{{ category.name }}</RouterLink>
+            </span>
+          </p>
         </article>
       </div>
+
+      <nav v-if="totalPages > 1" class="blog-pager" aria-label="Blog pages">
+        <RouterLink
+          v-if="currentPage > 1"
+          :to="{ path: route.path, query: { page: currentPage - 1 } }"
+          class="blog-pager-btn"
+        >← Newer</RouterLink>
+        <span v-else class="blog-pager-btn blog-pager-btn--disabled">← Newer</span>
+        <span>Page {{ currentPage }} of {{ totalPages }}</span>
+        <RouterLink
+          v-if="currentPage < totalPages"
+          :to="{ path: route.path, query: { page: currentPage + 1 } }"
+          class="blog-pager-btn"
+        >Older →</RouterLink>
+        <span v-else class="blog-pager-btn blog-pager-btn--disabled">Older →</span>
+      </nav>
     </div>
   </main>
 </template>
@@ -86,14 +194,35 @@ onMounted(() => {
 .blog-brand-dot { color: var(--nara-faint); }
 .blog-public-nav a { color: var(--nara-muted); font-size: 14px; font-weight: 600; text-decoration: none; }
 .blog-public-nav a:hover { color: var(--nara-fg); }
-.blog-index-title { margin: 36px 0 8px; font-size: 38px; font-weight: 600; letter-spacing: -0.04em; }
+.blog-index-title { margin: 36px 0 8px; font-size: 38px; font-weight: 600; letter-spacing: -0.04em; overflow-wrap: anywhere; }
+.blog-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.blog-chip {
+  padding: 6px 13px; border: 1px solid var(--nara-line-strong); border-radius: 999px;
+  color: var(--nara-muted); font-size: 13px; font-weight: 600; text-decoration: none;
+}
+.blog-chip:hover { color: var(--nara-fg); border-color: var(--nara-fg); }
+.blog-chip--active { background: var(--nara-ink); border-color: var(--nara-ink); color: var(--nara-ink-fg); }
+.blog-back { margin-top: 14px; }
+.blog-back a { color: var(--nara-muted); font-size: 14px; font-weight: 600; text-decoration: none; }
+.blog-back a:hover { color: var(--nara-fg); }
 .blog-index-list { margin-top: 16px; }
 .blog-index-item { padding: 24px 0; border-top: 1px solid var(--nara-line); }
 .blog-index-link { display: block; color: var(--nara-fg); text-decoration: none; }
+.blog-card-cover { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 18px; border: 1px solid var(--nara-line); margin-bottom: 16px; background: var(--nara-surface-soft); }
 .blog-index-link h2 { margin: 0 0 8px; font-size: 22px; font-weight: 600; letter-spacing: -0.025em; }
 .blog-index-link:hover h2 { text-decoration: underline; text-underline-offset: 3px; }
 .blog-index-link p { margin: 0; color: var(--nara-muted); font-size: 15px; line-height: 1.55; }
-.blog-meta { display: block; margin-top: 10px; color: var(--nara-faint); font-size: 13px; }
+.blog-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; color: var(--nara-faint); font-size: 13px; }
+.blog-card-cats { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.blog-card-cats a {
+  padding: 2px 9px; border: 1px solid var(--nara-line-strong); border-radius: 999px;
+  color: var(--nara-muted); font-size: 11.5px; font-weight: 600; text-decoration: none;
+}
+.blog-card-cats a:hover { color: var(--nara-fg); border-color: var(--nara-fg); }
+.blog-pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 28px; border-top: 1px solid var(--nara-line); padding-top: 20px; color: var(--nara-muted); font-size: 14px; }
+.blog-pager-btn { display: inline-flex; align-items: center; min-height: 38px; padding: 7px 14px; border: 1px solid var(--nara-line-strong); border-radius: 999px; color: var(--nara-fg); font-weight: 600; text-decoration: none; }
+.blog-pager-btn:hover { background: var(--nara-surface-soft); }
+.blog-pager-btn--disabled { color: var(--nara-faint); border-color: var(--nara-line); pointer-events: none; }
 .blog-muted { color: var(--nara-muted); }
 .blog-error { color: var(--nara-danger); }
 </style>

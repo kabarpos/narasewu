@@ -78,6 +78,23 @@ onMounted(() => {
           <span v-if="post.authorName">By {{ post.authorName }} · </span>
           <time :datetime="new Date(post.updatedAt * 1000).toISOString()">{{ dateLabel(post) }}</time>
         </p>
+        <figure v-if="post.coverUrl" class="blog-hero">
+          <img :src="post.coverUrl" :alt="post.coverAlt || post.title" fetchpriority="high" class="blog-hero-img">
+        </figure>
+        <p v-if="post.categories.length || post.tags.length" class="blog-taxlinks">
+          <RouterLink
+            v-for="category in post.categories"
+            :key="category.id"
+            :to="`/blog/category/${category.slug}`"
+            class="blog-taxlink"
+          >{{ category.name }}</RouterLink>
+          <RouterLink
+            v-for="tag in post.tags"
+            :key="tag.id"
+            :to="`/blog/tag/${tag.slug}`"
+            class="blog-taxlink"
+          >#{{ tag.name }}</RouterLink>
+        </p>
         <div class="blog-body">
           <template v-for="(block, index) in post.body" :key="index">
             <h2 v-if="block.type === 'heading'">{{ block.text }}</h2>
@@ -130,6 +147,14 @@ onMounted(() => {
 .blog-article-foot { margin-top: 40px; border-top: 1px solid var(--nara-line); padding-top: 20px; }
 .blog-article-foot a { color: var(--nara-muted); font-size: 14px; font-weight: 600; text-decoration: none; }
 .blog-article-foot a:hover { color: var(--nara-fg); }
+.blog-hero { margin: 24px 0 0; }
+.blog-hero-img { display: block; width: 100%; border: 1px solid var(--nara-line); border-radius: 20px; }
+.blog-taxlinks { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; }
+.blog-taxlink {
+  padding: 4px 11px; border: 1px solid var(--nara-line-strong); border-radius: 999px;
+  color: var(--nara-muted); font-size: 12.5px; font-weight: 600; text-decoration: none;
+}
+.blog-taxlink:hover { color: var(--nara-fg); border-color: var(--nara-fg); }
 .blog-breadcrumb { margin-top: 32px; }
 .blog-breadcrumb ol { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; color: var(--nara-faint); font-size: 13px; }
 .blog-breadcrumb li + li::before { content: '/'; margin-right: 6px; }

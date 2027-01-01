@@ -5,7 +5,7 @@ import { csrfHeaders, ensureCsrfToken, useAuthSession } from '../../features/aut
 // Application-owned Auth adapter and route placement for Media.
 const access = mediaAccess('media');
 
-const mediaWebHost: MediaWebHost = {
+export const mediaWebHost: MediaWebHost = {
   csrf: {
     headers: (extra) => csrfHeaders(extra),
     ensureToken: () => ensureCsrfToken(),

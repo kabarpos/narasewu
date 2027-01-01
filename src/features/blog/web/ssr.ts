@@ -1,4 +1,4 @@
-import type { BlogPost } from '../contract';
+import type { BlogCategory, BlogPost } from '../contract';
 
 /**
  * Data the server renderer prefetched for this request. On the server it
@@ -10,6 +10,10 @@ export interface BlogSsrState {
   posts?: BlogPost[];
   post?: BlogPost;
   postError?: string;
+  page?: number;
+  totalPages?: number;
+  archiveTitle?: string;
+  categories?: BlogCategory[];
 }
 
 export function initialBlogState(context: unknown): BlogSsrState {

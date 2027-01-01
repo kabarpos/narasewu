@@ -57,7 +57,7 @@ import composeMediaServer from './bindings/media.server';
 import { healthRoutes } from '../features/health';
 import { publicPageCache } from './public-cache';
 import type { PublicDataLoader, PublicRenderResult, renderPublicRoute } from './entry-server';
-import { getPostBySlug, listPosts } from '../features/blog';
+import { getPostBySlug, listCategories, listPosts, listTags } from '../features/blog';
 import { listPublicSettings } from '../features/settings';
 
 const frontendBuildDirectory = resolve(process.cwd(), 'build', 'client');
@@ -130,14 +130,48 @@ let assetsCache: string[] | undefined;
 const ROUTE_CSS_PREFIX: Record<string, string> = {
   home: 'HomePage-',
   blog: 'BlogIndexPage-',
+  'blog-category': 'BlogIndexPage-',
+  'blog-tag': 'BlogIndexPage-',
   'blog-post': 'BlogPostPage-',
   'not-found': 'NotFoundPage-',
 };
 
-const loadPublicData: PublicDataLoader = (routeName, slug) => {
+const loadPublicData: PublicDataLoader = (routeName, slug, query) => {
   const settings = listPublicSettings() as Record<string, unknown>;
+  const page = query?.page ?? 1;
   if (routeName === 'blog') {
-    return { settings, posts: listPosts({ page: 1, limit: 50, status: 'published' }).posts };
+    const result = listPosts({ page, limit: 12, status: 'published' });
+    return {
+      settings,
+      posts: result.posts,
+      page,
+      totalPages: Math.max(1, Math.ceil(result.total / 12)),
+      categories: listCategories(true),
+    };
+  }
+  if (routeName === 'blog-category' && query?.categorySlug) {
+    const category = listCategories(false).find((entry) => entry.slug === query.categorySlug);
+    if (!category) return { settings, posts: [], page, totalPages: 1 };
+    const result = listPosts({ page, limit: 12, status: 'published', categorySlug: query.categorySlug });
+    return {
+      settings,
+      posts: result.posts,
+      page,
+      totalPages: Math.max(1, Math.ceil(result.total / 12)),
+      archiveTitle: category.name,
+    };
+  }
+  if (routeName === 'blog-tag' && query?.tagSlug) {
+    const tag = listTags(false).find((entry) => entry.slug === query.tagSlug);
+    if (!tag) return { settings, posts: [], page, totalPages: 1 };
+    const result = listPosts({ page, limit: 12, status: 'published', tagSlug: query.tagSlug });
+    return {
+      settings,
+      posts: result.posts,
+      page,
+      totalPages: Math.max(1, Math.ceil(result.total / 12)),
+      archiveTitle: tag.name,
+    };
   }
   if (routeName === 'blog-post' && slug) {
     const post = getPostBySlug(slug);
@@ -384,6 +418,12 @@ app.get('/sitemap.xml', (context) => {
       (post) =>
         `  <url><loc>${escapeXml(`${publicBaseUrl}/blog/${post.slug}`)}</loc><lastmod>${new Date(post.updatedAt * 1000).toISOString()}</lastmod></url>`,
     ),
+    ...(blogEnabled
+      ? [
+          ...listCategories(true).map((category) => `  <url><loc>${escapeXml(`${publicBaseUrl}/blog/category/${category.slug}`)}</loc></url>`),
+          ...listTags(true).map((tag) => `  <url><loc>${escapeXml(`${publicBaseUrl}/blog/tag/${tag.slug}`)}</loc></url>`),
+        ]
+      : []),
   ];
   const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
   return context.text(body, 200, { 'Content-Type': 'application/xml; charset=utf-8' });
@@ -409,6 +449,7 @@ app.get('/feed.xml', (context) => {
         `      <guid isPermaLink="true">${escapeXml(link)}</guid>`,
         `      <pubDate>${published}</pubDate>`,
         `      <description>${escapeXml(post.excerpt)}</description>`,
+        ...post.categories.map((category) => `      <category>${escapeXml(category.name)}</category>`),
         '    </item>',
       ].join('\n');
     })
