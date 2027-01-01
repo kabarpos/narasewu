@@ -7,6 +7,8 @@ declare module 'vue-router' {
     requiresAccess?: AccessRule;
     /** Lists the route in the authenticated shell's navigation. */
     nav?: { label: string };
+    /** Module that must be enabled for this route to exist; null/absent means always available. */
+    module?: string;
   }
 }
 
@@ -26,10 +28,15 @@ export function canEnter(meta: RouteMeta, allows: Allows): boolean {
  * route order, so a composed Feature brings its own link. Only top-level
  * records are listed.
  */
-export function navigationLinks(routes: readonly RouteRecordRaw[], allows: Allows): NavigationLink[] {
+export function navigationLinks(
+  routes: readonly RouteRecordRaw[],
+  allows: Allows,
+  isModuleEnabled?: (moduleKey: string) => boolean,
+): NavigationLink[] {
   return routes.flatMap((route) => {
     const nav = route.meta?.nav;
     if (!nav || !canEnter(route.meta!, allows)) return [];
+    if (route.meta?.module && isModuleEnabled && !isModuleEnabled(route.meta.module)) return [];
     return [{ to: route.path, label: nav.label }];
   });
 }

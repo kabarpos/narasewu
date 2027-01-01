@@ -442,9 +442,13 @@ onUnmounted(onServerEvent(USERS_CHANGED_EVENT, () => void followProfileChanges()
 .prof-avatar:hover .prof-avatar-overlay, .prof-avatar--busy .prof-avatar-overlay { opacity: 1; }
 .prof-avatar--busy { pointer-events: none; }
 .prof-name { font-size: 1.15rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.035em; overflow-wrap: anywhere; }
-.prof-email { margin-top: 3px; color: var(--muted-foreground); font-size: 13.5px; word-break: break-all; }
+.prof-email { margin-top: 3px; color: var(--muted-foreground); font-size: 13.5px; overflow-wrap: anywhere; }
 .prof-btn { display: inline-flex; height: 40px; align-items: center; padding: 0 16px; border: 1px solid var(--border); border-radius: 18px; background: var(--background); font-size: 13.5px; font-weight: 600; cursor: pointer; transition: border-color 0.15s ease, color 0.15s ease; }
 .prof-btn:hover { border-color: color-mix(in srgb, var(--primary) 50%, transparent); color: var(--primary); }
+@media (max-width: 639px) {
+  .prof-photo { gap: 14px; }
+  .prof-photo .prof-btn { flex: 1 1 100%; justify-content: center; }
+}
 
 .prof-field { display: grid; gap: 8px; }
 .prof-field label { font-size: 13.5px; font-weight: 600; }

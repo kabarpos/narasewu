@@ -169,4 +169,40 @@ describe('blog capability', () => {
     const home = await app.request('/');
     expect(home.headers.get('x-robots-tag') ?? '').not.toContain('noindex');
   });
+
+  it('removes every blog surface while the module is disabled, and restores it when re-enabled', async () => {
+    const admin = await signUp();
+    grantAdmin(admin.id);
+    const slug = uniqueSlug('module-post');
+    const post = await createAs(admin, slug, 'published');
+    expect((await app.request(`/api/blog/by-slug/${slug}`)).status).toBe(200);
+
+    async function setBlogEnabled(enabled: boolean): Promise<void> {
+      const listResponse = await authedRequest(admin, 'GET', '/api/settings/admin');
+      const listPayload = (await listResponse.json()) as {
+        data: { settings: Array<{ key: string; revision: number } > };
+      };
+      const entry = listPayload.data.settings.find((setting) => setting.key === 'modules.blog_enabled');
+      if (!entry) throw new Error('modules.blog_enabled entry missing from admin settings');
+      const saveResponse = await authedRequest(admin, 'PUT', '/api/settings/admin', {
+        entries: [{ key: 'modules.blog_enabled', revision: entry.revision, value: enabled }],
+      });
+      expect(saveResponse.status).toBe(200);
+    }
+
+    await setBlogEnabled(false);
+
+    const publicList = await app.request('/api/blog');
+    expect(publicList.status).toBe(404);
+    const disabledBody = (await publicList.json()) as { code: string };
+    expect(disabledBody.code).toBe('MODULE_DISABLED');
+    expect((await app.request(`/api/blog/by-slug/${slug}`)).status).toBe(404);
+    const adminCreate = await authedRequest(admin, 'POST', '/api/blog', baseInput(uniqueSlug('while-off')));
+    expect(adminCreate.status).toBe(404);
+    const adminRead = await authedRequest(admin, 'GET', `/api/blog/${post.id}`);
+    expect(adminRead.status).toBe(404);
+
+    await setBlogEnabled(true);
+    expect((await app.request(`/api/blog/by-slug/${slug}`)).status).toBe(200);
+  });
 });

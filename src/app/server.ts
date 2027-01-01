@@ -165,7 +165,10 @@ async function publicPageResponse(context: Context, pathname: string, url: strin
   try {
     ssrRenderPromise ??= import(/* @vite-ignore */ pathToFileURL(ssrPath).href).then((module) => module.renderPublicRoute);
     const requestUrl = new URL(url);
-    rendered = await (await ssrRenderPromise)(`${requestUrl.pathname}${requestUrl.search}`, loadPublicData);
+    const blogPath = requestUrl.pathname === '/blog' || requestUrl.pathname.startsWith('/blog/');
+    const blogDisabled = blogPath && listPublicSettings()['modules.blog_enabled'] === false;
+    const pathToRender = blogDisabled ? '/__nara-module-disabled__' : `${requestUrl.pathname}${requestUrl.search}`;
+    rendered = await (await ssrRenderPromise)(pathToRender, loadPublicData);
   } catch (error) {
     Logger.error('Public SSR render failed; falling back to the SPA shell', { err: error });
     return undefined;
@@ -371,10 +374,11 @@ function escapeXml(value: string): string {
 }
 
 app.get('/sitemap.xml', (context) => {
-  const posts = listPosts({ page: 1, limit: 1000, status: 'published' }).posts;
+  const blogEnabled = listPublicSettings()['modules.blog_enabled'] !== false;
+  const posts = blogEnabled ? listPosts({ page: 1, limit: 1000, status: 'published' }).posts : [];
   const urls = [
     `  <url><loc>${escapeXml(`${publicBaseUrl}/`)}</loc></url>`,
-    `  <url><loc>${escapeXml(`${publicBaseUrl}/blog`)}</loc></url>`,
+    ...(blogEnabled ? [`  <url><loc>${escapeXml(`${publicBaseUrl}/blog`)}</loc></url>`] : []),
     ...posts.map(
       (post) =>
         `  <url><loc>${escapeXml(`${publicBaseUrl}/blog/${post.slug}`)}</loc><lastmod>${new Date(post.updatedAt * 1000).toISOString()}</lastmod></url>`,
@@ -389,7 +393,10 @@ app.get('/feed.xml', (context) => {
   const siteName = typeof settings['site.name'] === 'string' ? settings['site.name'] : 'Nara';
   const description = typeof settings['seo.description'] === 'string' ? settings['seo.description'] : '';
   const language = typeof settings['site.language'] === 'string' ? settings['site.language'] : 'id';
-  const posts = listPosts({ page: 1, limit: 20, status: 'published' }).posts;
+  const posts =
+    listPublicSettings()['modules.blog_enabled'] === false
+      ? []
+      : listPosts({ page: 1, limit: 20, status: 'published' }).posts;
   const items = posts
     .map((post) => {
       const link = `${publicBaseUrl}/blog/${post.slug}`;
@@ -425,15 +432,14 @@ app.get('/llms.txt', (context) => {
   const settings = listPublicSettings() as Record<string, unknown>;
   const siteName = typeof settings['site.name'] === 'string' ? settings['site.name'] : 'Nara';
   const description = typeof settings['seo.description'] === 'string' ? settings['seo.description'] : '';
-  const posts = listPosts({ page: 1, limit: 50, status: 'published' }).posts;
+  const blogEnabled = listPublicSettings()['modules.blog_enabled'] !== false;
+  const posts = blogEnabled ? listPosts({ page: 1, limit: 50, status: 'published' }).posts : [];
   const lines = [
     `# ${siteName}`,
     '',
     `> ${description}`,
     '',
-    '## Blog',
-    '',
-    ...posts.map((post) => `- [${post.title}](${publicBaseUrl}/blog/${post.slug}): ${post.excerpt}`),
+    ...(blogEnabled ? ['## Blog', '', ...posts.map((post) => `- [${post.title}](${publicBaseUrl}/blog/${post.slug}): ${post.excerpt}`)] : []),
     '',
   ];
   return context.text(lines.join('\n'));

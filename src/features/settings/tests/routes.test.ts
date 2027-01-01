@@ -72,7 +72,7 @@ describe('settings capability', () => {
     const listed = await app.request('/api/settings/admin', { headers: { Cookie: viewer.cookie } });
     expect(listed.status).toBe(200);
     const body = (await listed.json()) as AdminSettingsSuccess;
-    expect(body.data.settings).toHaveLength(18);
+    expect(body.data.settings).toHaveLength(19);
     expect(body.data.settings).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ key: 'security.session_timeout', value: 86400 }),

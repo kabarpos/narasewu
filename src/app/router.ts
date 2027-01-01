@@ -17,6 +17,7 @@ import {
 import activityWebRoutes from './bindings/activity.web';
 import settingsWebRoutes from './bindings/settings.web';
 import blogWebRoutes from './bindings/blog.web';
+import { enabledModules, loadEnabledModules } from './modules';
 import usersWebRoutes from './bindings/users.web';
 import HomePage from './pages/HomePage.vue';
 import { canEnter } from './navigation';
@@ -125,11 +126,18 @@ export function createAppRouter(server = false) {
       return { name: 'dashboard' };
     }
 
-    if (to.meta.guestOnly && authSession.isAuthenticated.value) {
-      return { name: 'dashboard' };
-    }
+  if (to.meta.guestOnly && authSession.isAuthenticated.value) {
+    return { name: 'dashboard' };
+  }
 
-    return true;
+  if (to.meta.module) {
+    await loadEnabledModules();
+    if (!enabledModules.value.has(to.meta.module)) {
+      return to.meta.requiresAuth ? { name: 'dashboard' } : { name: 'home' };
+    }
+  }
+
+  return true;
   });
 
   return router;

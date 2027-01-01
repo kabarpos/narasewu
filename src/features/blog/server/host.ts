@@ -9,6 +9,8 @@ export interface BlogServerHost {
   allows(actorId: string, rule: AccessRule): boolean;
   /** Display name for a post author, resolved by the application binding (Auth owns accounts). */
   resolveAuthorName?(authorId: string): string | null;
+  /** Whether the blog module is switched on for this install; when off, every blog route answers MODULE_DISABLED. */
+  isEnabled(): boolean;
   /** Called after a successful create/update/delete so the application can drop cached public pages for the slug. */
   onPostChanged?(slug: string): void;
 }

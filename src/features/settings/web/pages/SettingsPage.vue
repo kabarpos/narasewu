@@ -87,6 +87,9 @@ async function save(): Promise<void> {
     if (response.success) {
       adopt(response.data.settings);
       successMessage.value = 'Settings saved.';
+      if (changed.some((entry) => entry.key.startsWith('modules.'))) {
+        window.dispatchEvent(new Event('nara-modules-changed'));
+      }
       return;
     }
     if (isStale(response)) {

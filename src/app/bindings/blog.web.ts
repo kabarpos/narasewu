@@ -17,17 +17,19 @@ export default [
     path: '/blog',
     name: 'blog',
     component: BlogIndexPage,
+    meta: { module: 'blog' },
   },
   {
     path: '/blog/:slug',
     name: 'blog-post',
     component: BlogPostPage,
+    meta: { module: 'blog' },
   },
   {
     path: '/manage/blog',
     name: 'blog-admin',
     component: BlogAdminPage,
     props: { host: blogWebHost },
-    meta: { requiresAuth: true, requiresAccess: access.view, nav: { label: 'Blog' } },
+    meta: { requiresAuth: true, requiresAccess: access.view, module: 'blog', nav: { label: 'Blog' } },
   },
 ] satisfies RouteRecordRaw[];

@@ -1,6 +1,7 @@
 import { getCookie } from 'hono/cookie';
 import { Hono } from 'hono';
 import {
+  BLOG_MODULE_DISABLED,
   BLOG_NOT_FOUND,
   BLOG_SLUG_TAKEN,
   BLOG_STALE_REVISION,
@@ -34,6 +35,15 @@ export function createBlogRoutes(host: BlogServerHost) {
     authorName: host.resolveAuthorName?.(post.authorId) ?? null,
   });
   return new Hono()
+    .use('*', async (context, next) => {
+      if (!host.isEnabled()) {
+        return context.json(
+          { success: false as const, message: 'Blog module is disabled', code: BLOG_MODULE_DISABLED },
+          404,
+        );
+      }
+      await next();
+    })
     .get('/', publicRoute, queryInput(blogQuerySchema), (context) => {
       const query = context.req.valid('query');
       const actor = host.resolveActor(getCookie(context, host.sessionCookieName));

@@ -3,11 +3,12 @@ import { API_REFUSAL_CODES } from '../../shared/security/codes';
 import type { PermissionDeclaration } from '../../shared/security/permissions';
 import { permissionRules, type AccessRule } from '../../shared/security/access';
 
+export const BLOG_MODULE_DISABLED = 'MODULE_DISABLED' as const;
 export const BLOG_NOT_FOUND = 'NOT_FOUND' as const;
 export const BLOG_SLUG_TAKEN = 'SLUG_TAKEN' as const;
 export const BLOG_STALE_REVISION = 'STALE_REVISION' as const;
 
-const BLOG_REFUSAL_CODES = [...API_REFUSAL_CODES, BLOG_NOT_FOUND, BLOG_SLUG_TAKEN] as const;
+const BLOG_REFUSAL_CODES = [...API_REFUSAL_CODES, BLOG_MODULE_DISABLED, BLOG_NOT_FOUND, BLOG_SLUG_TAKEN] as const;
 
 /** The actions Blog gates; the application's binding declares them to its access-control provider. */
 export const BLOG_PERMISSIONS = [

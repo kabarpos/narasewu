@@ -45,6 +45,7 @@ export const SETTING_GROUPS = [
   { id: 'seo', label: 'SEO Optimization' },
   { id: 'email', label: 'Email Service' },
   { id: 'security', label: 'Session Security' },
+  { id: 'modules', label: 'Modules' },
 ] as const;
 
 export type SettingGroupId = (typeof SETTING_GROUPS)[number]['id'];
@@ -90,6 +91,7 @@ export const SETTING_DEFINITIONS = [
   { key: 'email.from_address', group: 'email', label: 'Sender Address', type: 'string', visibility: 'internal', visibleInUi: true, defaultValue: 'noreply@bunely.dev' },
   { key: 'security.require_email_verification', group: 'security', label: 'Require Email Verification', type: 'boolean', visibility: 'internal', visibleInUi: true, defaultValue: false },
   { key: 'security.session_timeout', group: 'security', label: 'Session Duration (seconds)', type: 'number', visibility: 'internal', visibleInUi: true, defaultValue: 86400 },
+  { key: 'modules.blog_enabled', group: 'modules', label: 'Blog module', type: 'boolean', visibility: 'public', visibleInUi: true, defaultValue: true },
 ] as const satisfies readonly SettingDefinition[];
 
 export type SettingKey = (typeof SETTING_DEFINITIONS)[number]['key'];
@@ -162,6 +164,7 @@ export const SETTING_VALUE_SCHEMAS: Record<SettingKey, z.ZodType<unknown>> = {
   'email.from_address': emailSchema,
   'security.require_email_verification': z.boolean(),
   'security.session_timeout': z.number().int().min(60).max(31_536_000),
+  'modules.blog_enabled': z.boolean(),
 };
 
 export interface StoredSetting {

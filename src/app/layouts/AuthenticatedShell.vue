@@ -21,6 +21,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useAuthSession } from '../../features/auth/web';
 import { createSettingsClient } from '../../features/settings/web';
 import { navigationLinks } from '../navigation';
+import { enabledModules, loadEnabledModules } from '../modules';
 
 const authSession = useAuthSession();
 const router = useRouter();
@@ -36,7 +37,9 @@ try {
 }
 const collapseLabel = computed(() => (sidebarCollapsed.value ? 'Expand sidebar' : 'Collapse sidebar'));
 const user = computed(() => authSession.user.value);
-const links = computed(() => navigationLinks(router.options.routes, authSession.allows));
+const links = computed(() =>
+  navigationLinks(router.options.routes, authSession.allows, (key) => enabledModules.value.has(key)),
+);
 
 const NAV_ICONS: Record<string, LucideIcon> = {
   '/dashboard': LayoutDashboard,
@@ -89,6 +92,7 @@ function toggleTheme(): void {
 }
 
 onMounted(() => {
+  void loadEnabledModules();
   isDark.value = document.documentElement.classList.contains('dark');
   void createSettingsClient()
     .getPublic()

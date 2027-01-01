@@ -9,6 +9,7 @@ import {
   SESSION_COOKIE_NAME,
 } from '../../features/auth';
 import { publicPageCache } from '../public-cache';
+import { listPublicSettings } from '../../features/settings';
 
 // Auth owns the permission rows; it writes blog.view/create/edit/delete at startup.
 declarePermissions('blog', BLOG_PERMISSIONS);
@@ -27,6 +28,7 @@ const blogServerHost: BlogServerHost = {
   allows: (actorId, rule) => isAllowed(actorId, rule),
   onPostChanged: (slug) => publicPageCache.invalidateBlog(slug),
   resolveAuthorName: (authorId) => findAccountById(authorId)?.name ?? null,
+  isEnabled: () => listPublicSettings()['modules.blog_enabled'] !== false,
 };
 
 const blogRoutes = createBlogRoutes(blogServerHost);
