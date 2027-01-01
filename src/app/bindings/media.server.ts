@@ -7,7 +7,7 @@ import {
   createMediaRoutes,
   type MediaServerHost,
 } from '../../features/media';
-import { publishedPostReferencesMedia } from '../../features/blog';
+import { listPostsReferencingMedia, publishedPostReferencesMedia } from '../../features/blog';
 import { declareRoutePolicies } from '../../shared/security';
 import { createLocalAssetStorage } from '../../shared/storage';
 import { env } from '../../shared/config';
@@ -38,6 +38,7 @@ const mediaServerHost: MediaServerHost = {
   maxUploadBytes: env.MEDIA_MAX_UPLOAD_BYTES,
   userQuotaBytes: env.MEDIA_USER_QUOTA_BYTES,
   isPubliclyAttached: (mediaId) => publishedPostReferencesMedia(mediaId),
+  listUsages: (mediaId) => listPostsReferencingMedia(mediaId),
 };
 
 const mediaRoutes = createMediaRoutes(mediaServerHost);

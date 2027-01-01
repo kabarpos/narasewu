@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import {
   Activity,
   Circle,
+  Image as ImageIcon,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -49,6 +50,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   '/activity': Activity,
   '/settings': Settings,
   '/security': KeyRound,
+  '/manage/media': ImageIcon,
 };
 
 function navIcon(link: { to: string }): LucideIcon {

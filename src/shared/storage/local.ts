@@ -39,7 +39,7 @@ export function createLocalAssetStorage(options: LocalAssetStorageOptions): Asse
       if (resolvedParent !== resolvedRoot && !resolvedParent.startsWith(`${resolvedRoot}${path.sep}`)) {
         throw new Error(`Asset storage key resolves outside configured root: "${input.key}"`);
       }
-      await writeFile(target, input.data, { flag: 'wx' });
+      await writeFile(target, input.data);
     },
 
     async get(key: string) {

@@ -123,6 +123,13 @@ const errorSchema = z.object({
   code: z.enum(MEDIA_REFUSAL_CODES),
 });
 
+const mediaUsageSchema = z.object({
+  postId: z.string(),
+  slug: z.string(),
+  title: z.string(),
+  status: z.enum(['draft', 'published', 'archived']),
+});
+
 export function mediaResponseSchemas() {
   return {
     listSuccess: z.object({
@@ -141,6 +148,11 @@ export function mediaResponseSchemas() {
       success: z.literal(true),
       message: z.string(),
       data: z.object({ media: mediaItemSchema }),
+    }),
+    usagesSuccess: z.object({
+      success: z.literal(true),
+      message: z.string(),
+      data: z.object({ usages: z.array(mediaUsageSchema) }),
     }),
     deletedSuccess: z.object({
       success: z.literal(true),
@@ -161,10 +173,13 @@ type MediaResponseSchemas = ReturnType<typeof mediaResponseSchemas>;
 export type MediaItem = z.infer<MediaResponseSchemas['itemSuccess']>['data']['media'];
 export type MediaListSuccess = z.infer<MediaResponseSchemas['listSuccess']>;
 export type MediaItemSuccess = z.infer<MediaResponseSchemas['itemSuccess']>;
+export type MediaUsage = z.infer<MediaResponseSchemas['usagesSuccess']>['data']['usages'][number];
+export type MediaUsagesSuccess = z.infer<MediaResponseSchemas['usagesSuccess']>;
 export type MediaDeletedSuccess = z.infer<MediaResponseSchemas['deletedSuccess']>;
 export type StaleMediaError = z.infer<MediaResponseSchemas['stale']>;
 export type MediaError = z.infer<MediaResponseSchemas['error']>;
 export type MediaListResponse = MediaListSuccess | MediaError;
+export type MediaUsagesResponse = MediaUsagesSuccess | MediaError;
 export type MediaItemResponse = MediaItemSuccess | StaleMediaError | MediaError;
 export type MediaDeleteResponse = MediaDeletedSuccess | MediaError;
 export type FeatureName = typeof featureName;

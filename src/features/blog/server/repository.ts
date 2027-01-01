@@ -101,6 +101,23 @@ export function publishedPostReferencesMedia(mediaId: string): boolean {
   return row !== undefined;
 }
 
+export interface PostMediaUsage {
+  postId: string;
+  slug: string;
+  title: string;
+  status: BlogPost['status'];
+}
+
+/** Every post referencing this media id in its body, newest edit first. */
+export function listPostsReferencingMedia(mediaId: string): PostMediaUsage[] {
+  const rows = getDatabase()
+    .prepare(
+      "SELECT id, slug, title, status FROM blog_posts WHERE body_json LIKE ? ORDER BY updated_at DESC, id DESC",
+    )
+    .all(`%${mediaId}%`) as Array<{ id: string; slug: string; title: string; status: BlogPost['status'] }>;
+  return rows.map((row) => ({ postId: row.id, slug: row.slug, title: row.title, status: row.status }));
+}
+
 export function getPostBySlug(slug: string): BlogPost | undefined {
   const row = getDatabase()
     .prepare(`SELECT ${POST_COLUMNS} FROM blog_posts WHERE slug = ?`)

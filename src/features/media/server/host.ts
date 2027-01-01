@@ -1,4 +1,4 @@
-import type { MediaAccess } from '../contract';
+import type { MediaAccess, MediaUsage } from '../contract';
 import type { AccessRule } from '../../../shared/security/access';
 import type { AssetStorage } from '../../../shared/storage';
 
@@ -15,4 +15,6 @@ export interface MediaServerHost {
   readonly userQuotaBytes: number;
   /** Whether a published blog post already references this media, making its file public. */
   isPubliclyAttached(mediaId: string): boolean;
+  /** Posts referencing this media (any status), for the library's Used-in list. */
+  listUsages(mediaId: string): MediaUsage[];
 }

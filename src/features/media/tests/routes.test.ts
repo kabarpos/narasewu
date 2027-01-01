@@ -171,4 +171,44 @@ describe('media capability', () => {
     expect((await authedRequest(owner, 'GET', `/api/media/${media.id}`)).status).toBe(404);
     expect((await app.request(`/api/media/${media.id}/original`)).status).toBe(404);
   });
+
+  it('replaces the file in place and reports post usages to the owner only', async () => {
+    const owner = await signUp();
+    grantAdmin(owner.id);
+    const intruder = await signUp();
+    const media = await upload(owner, await pngBuffer(800, 600));
+
+    const replaceForm = new FormData();
+    replaceForm.append('id', media.id);
+    replaceForm.append('file', new File([new Uint8Array(await pngBuffer(400, 300))], 'smaller.png', { type: 'image/png' }));
+    const replaced = await authedFormRequest(owner, 'POST', '/api/media/replace', replaceForm);
+    expect(replaced.status).toBe(200);
+    const replacedPayload = (await replaced.json()) as { data: { media: MediaItem } };
+    expect(replacedPayload.data.media.id).toBe(media.id);
+    expect(replacedPayload.data.media.width).toBe(400);
+    expect(replacedPayload.data.media.revision).toBe(media.revision + 1);
+
+    const intruderReplaceForm = new FormData();
+    intruderReplaceForm.append('id', media.id);
+    intruderReplaceForm.append('file', new File([new Uint8Array(await pngBuffer(10, 10))], 'evil.png', { type: 'image/png' }));
+    const intruderReplace = await authedFormRequest(intruder, 'POST', '/api/media/replace', intruderReplaceForm);
+    expect(intruderReplace.status).toBe(404);
+
+    const slug = `usage-post-${media.id.slice(0, 8)}`;
+    const created = await authedRequest(owner, 'POST', '/api/blog', {
+      title: 'Usage Post',
+      slug,
+      excerpt: 'Uses the image',
+      body: [{ type: 'paragraph', text: `Image ${media.id} inline` }],
+      status: 'draft',
+    });
+    expect(created.status).toBe(201);
+
+    const usagesResponse = await authedRequest(owner, 'GET', `/api/media/${media.id}/usages`);
+    expect(usagesResponse.status).toBe(200);
+    const usagesPayload = (await usagesResponse.json()) as { data: { usages: Array<{ slug: string; status: string }> } };
+    expect(usagesPayload.data.usages).toEqual([{ postId: expect.any(String), slug, title: 'Usage Post', status: 'draft' }]);
+
+    expect((await authedRequest(intruder, 'GET', `/api/media/${media.id}/usages`)).status).toBe(404);
+  });
 });

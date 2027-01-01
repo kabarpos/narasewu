@@ -15,5 +15,6 @@ export type {
   BlogStatus,
 } from './contract';
 export { createBlogRoutes, BLOG_ROUTE_POLICIES } from './server/routes';
-export { getPostBySlug, listPosts, publishedPostReferencesMedia } from './server/repository';
+export { getPostBySlug, listPosts, listPostsReferencingMedia, publishedPostReferencesMedia } from './server/repository';
+export type { PostMediaUsage } from './server/repository';
 export type { BlogServerHost } from './server/host';

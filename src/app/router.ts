@@ -17,6 +17,7 @@ import {
 import activityWebRoutes from './bindings/activity.web';
 import settingsWebRoutes from './bindings/settings.web';
 import blogWebRoutes from './bindings/blog.web';
+import mediaWebRoutes from './bindings/media.web';
 import { enabledModules, loadEnabledModules } from './modules';
 import usersWebRoutes from './bindings/users.web';
 import HomePage from './pages/HomePage.vue';
@@ -63,6 +64,7 @@ export const appRoutes = [
   ...activityWebRoutes,
   ...settingsWebRoutes,
   ...blogWebRoutes,
+  ...mediaWebRoutes,
   {
     path: '/security',
     name: 'security',

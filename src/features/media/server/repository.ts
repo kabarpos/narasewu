@@ -207,6 +207,28 @@ export function updateMedia(id: string, input: MediaUpdateInput): UpdateMediaRes
   return apply(id, input);
 }
 
+export function updateMediaFile(
+  id: string,
+  input: {
+    sourceMimeType: string;
+    width: number;
+    height: number;
+    sizeBytes: number;
+    sizes: Partial<Record<DerivedVariant, VariantSize>>;
+  },
+): MediaItem | undefined {
+  const changes = getDatabase()
+    .prepare(
+      `UPDATE media_items
+       SET source_mime_type = ?, width = ?, height = ?, size_bytes = ?, sizes_json = ?,
+           revision = revision + 1, updated_at = ?
+       WHERE id = ? AND deleted_at IS NULL`,
+    )
+    .run(input.sourceMimeType, input.width, input.height, input.sizeBytes, JSON.stringify(input.sizes), nowSeconds(), id)
+    .changes;
+  return changes > 0 ? getMediaById(id) : undefined;
+}
+
 export function softDeleteMedia(id: string): boolean {
   return (
     getDatabase()
