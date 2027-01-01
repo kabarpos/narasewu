@@ -219,6 +219,7 @@ async function logout(): Promise<void> {
         <img :src="logoSrc" alt="" width="30" height="30" class="admin-brand-logo" />
         <span class="admin-brand-word">nara<span class="admin-brand-dot">.</span></span>
       </RouterLink>
+      <div class="admin-brand-divider" aria-hidden="true"></div>
 
       <nav class="admin-nav" aria-label="Application navigation">
         <template v-for="entry in navEntries" :key="entry.type === 'link' ? entry.link.to : entry.group.id">
@@ -357,6 +358,7 @@ async function logout(): Promise<void> {
   text-decoration: none;
 }
 .admin-brand-logo { width: 30px; height: 30px; border-radius: 18px; object-fit: cover; }
+.admin-brand-divider { margin: 0 -16px 14px; border-top: 1px solid var(--nara-line); }
 .admin-brand-word { font-size: 22px; font-weight: 600; line-height: 1; letter-spacing: -0.045em; }
 .admin-brand-dot { color: var(--nara-faint); }
 .admin-nav { display: flex; flex-direction: column; gap: 4px; }

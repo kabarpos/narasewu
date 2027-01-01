@@ -112,6 +112,30 @@ function onDocumentKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') closeActions();
 }
 
+const visibleSelectablePosts = computed(() => posts.value.filter((post) => post.status !== 'trashed'));
+const allVisibleSelected = computed(
+  () =>
+    visibleSelectablePosts.value.length > 0 &&
+    visibleSelectablePosts.value.every((post) => selectedBulkIds.value.has(post.id)),
+);
+const someVisibleSelected = computed(() =>
+  visibleSelectablePosts.value.some((post) => selectedBulkIds.value.has(post.id)),
+);
+
+function toggleSelectAll(event: Event): void {
+  const checked = (event.target as HTMLInputElement).checked;
+  const next = new Set(selectedBulkIds.value);
+  for (const post of visibleSelectablePosts.value) {
+    if (checked) next.add(post.id);
+    else next.delete(post.id);
+  }
+  selectedBulkIds.value = next;
+}
+
+function setSelectAllIndeterminate(el: unknown): void {
+  if (el instanceof HTMLInputElement) el.indeterminate = someVisibleSelected.value && !allVisibleSelected.value;
+}
+
 function toggleBulkSelection(id: string): void {
   const next = new Set(selectedBulkIds.value);
   if (next.has(id)) next.delete(id);
@@ -297,8 +321,18 @@ onUnmounted(() => {
 
       <p v-if="isLoading" class="blog-muted">Loading posts…</p>
       <section v-else class="blog-posts-card" aria-label="Posts">
-        <div class="blog-posts-headrow" aria-hidden="true">
-          <span></span><span>Title</span><span>Status</span><span>Updated</span><span class="blog-posts-head-action">Action</span>
+        <div class="blog-posts-headrow">
+          <span v-if="statusFilter === 'trashed'"></span>
+          <input
+            v-else
+            type="checkbox"
+            class="blog-head-check"
+            :checked="allVisibleSelected"
+            :ref="setSelectAllIndeterminate"
+            aria-label="Select all posts on this page"
+            @change="toggleSelectAll"
+          >
+          <span>Title</span><span>Status</span><span>Updated</span><span class="blog-posts-head-action">Action</span>
         </div>
         <p v-if="posts.length === 0" class="blog-posts-empty">No posts yet. <RouterLink to="/manage/blog/new">Write your first post</RouterLink></p>
         <ul v-else class="blog-posts-table">
@@ -566,5 +600,6 @@ onUnmounted(() => {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; padding: 10px 14px;
   border: 1px solid var(--nara-line); border-radius: 14px; background: var(--nara-surface-soft); font-size: 13.5px; font-weight: 550;
 }
-.blog-row-check { width: 16px; height: 16px; flex: none; accent-color: var(--nara-ink); cursor: pointer; }
+.blog-row-check { width: 16px; height: 16px; flex: none; justify-self: center; accent-color: var(--nara-ink); cursor: pointer; }
+.blog-head-check { width: 16px; height: 16px; justify-self: center; accent-color: var(--nara-ink); cursor: pointer; }
 </style>
