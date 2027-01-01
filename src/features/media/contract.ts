@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { API_REFUSAL_CODES } from '../../shared/security/codes';
 import type { PermissionDeclaration } from '../../shared/security/permissions';
+import type { ActivityDeclaration } from '../../shared/security/activity';
 import { permissionRules, type AccessRule } from '../../shared/security/access';
 
 export const featureName = 'media' as const;
@@ -9,13 +10,26 @@ export const MEDIA_NOT_FOUND = 'NOT_FOUND' as const;
 export const MEDIA_STALE_REVISION = 'STALE_REVISION' as const;
 export const MEDIA_INVALID_FILE_TYPE = 'INVALID_FILE_TYPE' as const;
 export const MEDIA_FILE_TOO_LARGE = 'FILE_TOO_LARGE' as const;
+export const MEDIA_IN_USE = 'MEDIA_IN_USE' as const;
+export const MEDIA_QUOTA_EXCEEDED = 'QUOTA_EXCEEDED' as const;
 
 const MEDIA_REFUSAL_CODES = [
   ...API_REFUSAL_CODES,
   MEDIA_NOT_FOUND,
   MEDIA_INVALID_FILE_TYPE,
   MEDIA_FILE_TOO_LARGE,
+  MEDIA_IN_USE,
+  MEDIA_QUOTA_EXCEEDED,
 ] as const;
+
+/** The actions Media reports to the activity feed; the application binding declares them. */
+export const MEDIA_ACTIVITY = [
+  { action: 'uploaded', label: 'Media uploaded', kind: 'create' },
+  { action: 'replaced', label: 'Media replaced', kind: 'update' },
+  { action: 'deleted', label: 'Media moved to trash', kind: 'delete' },
+  { action: 'restored', label: 'Media restored from trash', kind: 'update' },
+  { action: 'purged', label: 'Media deleted permanently', kind: 'delete' },
+] as const satisfies readonly ActivityDeclaration[];
 
 /** The actions Media gates; the application's binding declares them to its access-control provider. */
 export const MEDIA_PERMISSIONS = [
@@ -49,7 +63,7 @@ export function mediaAccess(resource: string): MediaAccess {
   return { view: rules('view'), upload: rules('upload'), manageAll: rules('manage-all') };
 }
 
-export const MEDIA_KINDS = ['image'] as const;
+export const MEDIA_KINDS = ['image', 'video', 'audio'] as const;
 export const mediaKindSchema = z.enum(MEDIA_KINDS);
 export type MediaKind = z.infer<typeof mediaKindSchema>;
 
@@ -66,6 +80,7 @@ export const mediaQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(24),
   q: z.string().trim().max(120).optional(),
   kind: mediaKindSchema.optional(),
+  unused: z.enum(['true', 'false']).optional(),
   scope: z.enum(['mine', 'all']).default('mine'),
   sort: mediaSortSchema.default('newest'),
 });
@@ -99,9 +114,9 @@ const mediaItemSchema = z.object({
   caption: z.string(),
   description: z.string(),
   sourceMimeType: z.string(),
-  mimeType: z.literal('image/webp'),
-  width: z.number().int().positive(),
-  height: z.number().int().positive(),
+  mimeType: z.string(),
+  width: z.number().int().nonnegative(),
+  height: z.number().int().nonnegative(),
   sizeBytes: z.number().int().nonnegative(),
   focalX: z.number().min(0).max(1).nullable(),
   focalY: z.number().min(0).max(1).nullable(),
@@ -127,7 +142,7 @@ const mediaUsageSchema = z.object({
   postId: z.string(),
   slug: z.string(),
   title: z.string(),
-  status: z.enum(['draft', 'published', 'archived']),
+  status: z.enum(['draft', 'scheduled', 'published', 'archived', 'trashed']),
 });
 
 export function mediaResponseSchemas() {
@@ -182,4 +197,5 @@ export type MediaListResponse = MediaListSuccess | MediaError;
 export type MediaUsagesResponse = MediaUsagesSuccess | MediaError;
 export type MediaItemResponse = MediaItemSuccess | StaleMediaError | MediaError;
 export type MediaDeleteResponse = MediaDeletedSuccess | MediaError;
+export type MediaRestoreResponse = MediaDeletedSuccess | MediaError;
 export type FeatureName = typeof featureName;

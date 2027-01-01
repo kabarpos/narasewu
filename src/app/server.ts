@@ -57,7 +57,7 @@ import composeMediaServer from './bindings/media.server';
 import { healthRoutes } from '../features/health';
 import { publicPageCache } from './public-cache';
 import type { PublicDataLoader, PublicRenderResult, renderPublicRoute } from './entry-server';
-import { getPostBySlug, listCategories, listPosts, listTags } from '../features/blog';
+import { adjacentPosts, getPostBySlug, listApprovedCommentThreads, listCategories, listPosts, listRelatedPosts, listTags } from '../features/blog';
 import { listPublicSettings } from '../features/settings';
 
 const frontendBuildDirectory = resolve(process.cwd(), 'build', 'client');
@@ -132,6 +132,7 @@ const ROUTE_CSS_PREFIX: Record<string, string> = {
   blog: 'BlogIndexPage-',
   'blog-category': 'BlogIndexPage-',
   'blog-tag': 'BlogIndexPage-',
+  'blog-author': 'BlogAuthorPage-',
   'blog-post': 'BlogPostPage-',
   'not-found': 'NotFoundPage-',
 };
@@ -140,7 +141,7 @@ const loadPublicData: PublicDataLoader = (routeName, slug, query) => {
   const settings = listPublicSettings() as Record<string, unknown>;
   const page = query?.page ?? 1;
   if (routeName === 'blog') {
-    const result = listPosts({ page, limit: 12, status: 'published' });
+    const result = listPosts({ page, limit: 12, status: 'published', q: query?.q || undefined });
     return {
       settings,
       posts: result.posts,
@@ -173,11 +174,31 @@ const loadPublicData: PublicDataLoader = (routeName, slug, query) => {
       archiveTitle: tag.name,
     };
   }
-  if (routeName === 'blog-post' && slug) {
-    const post = getPostBySlug(slug);
+  if (routeName === 'blog-author' && slug) {
+    const author = findAccountById(slug);
+    if (!author) return { settings, posts: [], page, totalPages: 1 };
+    const result = listPosts({ page, limit: 12, status: 'published', authorId: slug });
     return {
       settings,
-      post: post ? { ...post, authorName: findAccountById(post.authorId)?.name ?? null } : null,
+      posts: result.posts,
+      page,
+      totalPages: Math.max(1, Math.ceil(result.total / 12)),
+      archiveTitle: author.name,
+    };
+  }
+  if (routeName === 'blog-post' && slug) {
+    const post = getPostBySlug(slug);
+    if (!post) return { settings, post: null };
+    const enriched = { ...post, authorName: findAccountById(post.authorId)?.name ?? null };
+    if (post.status !== 'published') return { settings, post: enriched };
+    const adjacent = adjacentPosts(post);
+    return {
+      settings,
+      post: enriched,
+      comments: listApprovedCommentThreads(post.id),
+      related: listRelatedPosts(post),
+      previousPost: adjacent.previous ? { slug: adjacent.previous.slug, title: adjacent.previous.title } : null,
+      nextPost: adjacent.next ? { slug: adjacent.next.slug, title: adjacent.next.title } : null,
     };
   }
   return { settings };
@@ -517,8 +538,8 @@ app.route('/api/roles', createAccessRoutes(activity.declare('roles', ROLES_ACTIV
 composeUsersServer(app, { activity });
 composeActivityServer(app);
 composeSettingsServer(app);
-composeBlogServer(app);
-composeMediaServer(app);
+composeBlogServer(app, activity);
+composeMediaServer(app, activity);
 // Live updates for signed-in browsers; Auth decides who is listening and
 // whether they meet a topic's rule, as it does for every guarded route.
 app.get(

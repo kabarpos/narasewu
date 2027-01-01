@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  FileAudio,
   ImagePlus,
   LayoutGrid,
   List,
@@ -16,7 +17,7 @@ import {
   Trash2,
   X,
 } from '@lucide/vue';
-import type { MediaItem, MediaSort, MediaUsage } from '../../contract';
+import type { MediaItem, MediaKind, MediaSort, MediaUsage } from '../../contract';
 import { createMediaClient } from '../client';
 import type { MediaWebHost } from '../host';
 import NaraSelect from '../../../../shared/ui/NaraSelect.vue';
@@ -38,6 +39,16 @@ const noticeMessage = ref('');
 const searchText = ref('');
 const sort = ref<MediaSort>('newest');
 const scopeAll = ref(false);
+const trashMode = ref(false);
+const unusedOnly = ref(false);
+const kindFilter = ref<'all' | MediaKind>('all');
+const kindOptions: Array<{ value: 'all' | MediaKind; label: string }> = [
+  { value: 'all', label: 'All types' },
+  { value: 'image', label: 'Images' },
+  { value: 'video', label: 'Video' },
+  { value: 'audio', label: 'Audio' },
+];
+const confirmPurgeId = ref<string | null>(null);
 const viewMode = ref<'grid' | 'list'>('grid');
 const selectedIds = ref<ReadonlySet<string>>(new Set());
 
@@ -89,13 +100,17 @@ async function load(): Promise<void> {
   isLoading.value = true;
   errorMessage.value = '';
   try {
-    const response = await client.list({
-      page: page.value,
-      limit,
-      q: searchText.value || undefined,
-      scope: scopeAll.value && canManageAll.value ? 'all' : 'mine',
-      sort: sort.value,
-    });
+    const response = trashMode.value
+      ? await client.trash()
+      : await client.list({
+          page: page.value,
+          limit,
+          q: searchText.value || undefined,
+          scope: scopeAll.value && canManageAll.value ? 'all' : 'mine',
+          sort: sort.value,
+          unused: unusedOnly.value || undefined,
+          kind: kindFilter.value === 'all' ? undefined : kindFilter.value,
+        });
     if (!response.success) {
       errorMessage.value = response.message;
       return;
@@ -119,10 +134,25 @@ watch(searchText, () => {
     void load();
   }, 300);
 });
-watch([sort, scopeAll], () => {
+watch([sort, scopeAll, unusedOnly, trashMode, kindFilter], () => {
   page.value = 1;
   void load();
 });
+
+async function restoreItem(item: MediaItem): Promise<void> {
+  const response = await client.restore(item.id).catch(() => null);
+  noticeMessage.value = response?.success ? `Restored "${item.title}"` : response?.message ?? 'Unable to restore media';
+  void load();
+}
+
+async function purgeItem(item: MediaItem): Promise<void> {
+  const response = await client.purge(item.id).catch(() => null);
+  confirmPurgeId.value = null;
+  noticeMessage.value = response?.success
+    ? `Deleted "${item.title}" permanently`
+    : response?.message ?? 'Unable to delete media permanently';
+  void load();
+}
 
 async function uploadFiles(files: FileList | File[]): Promise<void> {
   const queue = [...files].map((file) => ({
@@ -374,10 +404,18 @@ onMounted(() => {
             <input v-model="searchText" type="search" placeholder="Search title or alt text…" aria-label="Search media">
           </label>
           <NaraSelect v-model="sort" :options="sortOptions" aria-label="Sort media" class="media-sort" />
-          <label v-if="canManageAll" class="media-scope">
+          <NaraSelect v-if="!trashMode" v-model="kindFilter" :options="kindOptions" aria-label="Filter by media type" class="media-sort" />
+          <label v-if="canManageAll && !trashMode" class="media-scope">
             <input v-model="scopeAll" type="checkbox">
             Everyone's media
           </label>
+          <label v-if="!trashMode" class="media-scope">
+            <input v-model="unusedOnly" type="checkbox">
+            Unused only
+          </label>
+          <button type="button" class="media-btn media-btn--sm" :aria-pressed="trashMode" @click="trashMode = !trashMode">
+            <Trash2 aria-hidden="true" /> {{ trashMode ? 'Back to library' : 'Trash' }}
+          </button>
           <div class="media-view-toggle" role="group" aria-label="View mode">
             <button type="button" :aria-pressed="viewMode === 'grid'" :class="{ 'media-view-btn--active': viewMode === 'grid' }" class="media-view-btn" @click="viewMode = 'grid'">
               <LayoutGrid aria-hidden="true" /> Grid
@@ -391,7 +429,9 @@ onMounted(() => {
         <p v-if="noticeMessage" class="media-notice">{{ noticeMessage }}</p>
         <p v-if="errorMessage" role="alert" class="media-error">{{ errorMessage }}</p>
 
-        <div v-if="selectedIds.size > 0" class="media-bulkbar">
+        <p v-if="trashMode" class="media-muted">Trashed media stays here until it is restored or purged. Items are deleted permanently automatically after 30 days.</p>
+
+        <div v-if="!trashMode && selectedIds.size > 0" class="media-bulkbar">
           <span>{{ selectedIds.size }} selected</span>
           <button type="button" class="media-btn media-btn--danger" @click="deleteSelected">
             <Trash2 aria-hidden="true" /> Delete selected
@@ -403,12 +443,13 @@ onMounted(() => {
 
         <div v-else-if="items.length === 0" class="media-empty">
           <ImagePlus class="media-empty-icon" aria-hidden="true" />
-          <p>{{ searchText ? 'No media matches your search.' : 'No media uploaded yet.' }}</p>
+          <p>{{ trashMode ? 'Trash is empty.' : searchText ? 'No media matches your search.' : unusedOnly ? 'No unused media.' : 'No media uploaded yet.' }}</p>
         </div>
 
         <div v-else-if="viewMode === 'grid'" class="media-grid">
           <article v-for="item in items" :key="item.id" class="media-tile" :class="{ 'media-tile--selected': selectedIds.has(item.id) }">
             <input
+              v-if="!trashMode"
               type="checkbox"
               class="media-tile-check"
               :checked="selectedIds.has(item.id)"
@@ -417,17 +458,40 @@ onMounted(() => {
               @change="toggleSelected(item.id)"
             >
             <button type="button" class="media-tile-open" @click="openDetail(item)">
-              <img :src="thumbUrl(item)" :alt="item.altText || item.title" loading="lazy">
+              <video v-if="item.kind === 'video'" :src="item.url" preload="metadata" muted playsinline></video>
+              <img v-else-if="item.kind === 'image'" :src="thumbUrl(item)" :alt="item.altText || item.title" loading="lazy">
+              <span v-else class="media-tile-unknown"><FileAudio aria-hidden="true" /></span>
               <span class="media-tile-title">{{ item.title }}</span>
-              <span class="media-tile-meta">{{ item.width }}×{{ item.height }} · {{ formatBytes(item.sizeBytes) }}</span>
+              <span class="media-tile-meta">{{ item.width > 0 ? `${item.width}×${item.height} · ` : '' }}{{ formatBytes(item.sizeBytes) }}</span>
             </button>
+            <div v-if="trashMode" class="media-tile-actions">
+              <button type="button" class="media-btn media-btn--sm" @click="restoreItem(item)">Restore</button>
+              <button
+                v-if="confirmPurgeId !== item.id"
+                type="button"
+                class="media-btn media-btn--sm media-btn--danger"
+                @click="confirmPurgeId = item.id"
+              >
+                Delete forever
+              </button>
+              <button
+                v-else
+                type="button"
+                class="media-btn media-btn--sm media-btn--danger"
+                @click="purgeItem(item)"
+              >
+                Confirm delete forever
+              </button>
+            </div>
           </article>
         </div>
 
         <ul v-else class="media-rows">
           <li v-for="item in items" :key="item.id">
             <button type="button" class="media-row" @click="openDetail(item)">
-              <img :src="thumbUrl(item)" :alt="item.altText || item.title" loading="lazy">
+              <video v-if="item.kind === 'video'" :src="item.url" preload="metadata" muted playsinline></video>
+              <img v-else-if="item.kind === 'image'" :src="thumbUrl(item)" :alt="item.altText || item.title" loading="lazy">
+              <span v-else class="media-tile-unknown"><FileAudio aria-hidden="true" /></span>
               <span class="media-row-main">
                 <strong>{{ item.title }}</strong>
                 <small>{{ item.altText || 'No alt text' }}</small>
@@ -459,7 +523,9 @@ onMounted(() => {
             :style="{ '--focal-x': `${form.focalX * 100}%`, '--focal-y': `${form.focalY * 100}%` }"
             @click="onPreviewClick"
           >
-            <img :src="detail.sizes.medium?.url ?? detail.url" :alt="form.altText || detail.title">
+            <video v-if="detail.kind === 'video'" :src="detail.url" controls preload="metadata"></video>
+            <audio v-else-if="detail.kind === 'audio'" :src="detail.url" controls></audio>
+            <img v-else :src="detail.sizes.medium?.url ?? detail.url" :alt="form.altText || detail.title">
           </button>
           <small class="media-muted">Click the image to set its focal point (used for cover crops).</small>
 
@@ -571,6 +637,10 @@ onMounted(() => {
 .media-search input { flex: 1; min-width: 0; height: 42px; border: 0; background: transparent; color: var(--nara-fg); font: inherit; font-size: 14px; outline: none; }
 .media-sort { flex: 0 1 190px; }
 .media-scope { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 550; cursor: pointer; }
+.media-tile-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px 12px; }
+.media-tile-unknown { display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; color: var(--nara-faint); background: var(--nara-surface-soft); }
+.media-tile-unknown svg { width: 34px; height: 34px; }
+.media-detail-previewcol video, .media-detail-previewcol audio { display: block; width: 100%; }
 .media-view-toggle { display: inline-flex; gap: 6px; margin-left: auto; }
 .media-view-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 6px 12px; border: 1px solid var(--nara-line-strong); border-radius: 999px; background: var(--nara-surface); color: var(--nara-muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .media-view-btn svg { width: 16px; height: 16px; }

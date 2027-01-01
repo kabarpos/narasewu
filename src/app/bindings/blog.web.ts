@@ -1,5 +1,5 @@
 import type { RouteRecordRaw } from 'vue-router';
-import { BlogAdminPage, BlogIndexPage, BlogPostPage, blogAccess, type BlogWebHost } from '../../features/blog/web';
+import { BlogAdminPage, BlogAuthorPage, BlogIndexPage, BlogPostPage, blogAccess, type BlogWebHost } from '../../features/blog/web';
 import { MediaPicker } from '../../features/media/web';
 import { mediaWebHost } from './media.web';
 import { csrfHeaders, ensureCsrfToken } from '../../features/auth/web';
@@ -27,6 +27,7 @@ export default [
     path: '/blog/:slug',
     name: 'blog-post',
     component: BlogPostPage,
+    props: { host: blogWebHost },
     meta: { module: 'blog' },
   },
   {
@@ -39,6 +40,12 @@ export default [
     path: '/blog/tag/:slug',
     name: 'blog-tag',
     component: BlogIndexPage,
+    meta: { module: 'blog' },
+  },
+  {
+    path: '/authors/:authorId',
+    name: 'blog-author',
+    component: BlogAuthorPage,
     meta: { module: 'blog' },
   },
   {

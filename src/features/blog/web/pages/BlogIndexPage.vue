@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useSSRContext, watch } from 'vue';
-import { RouterLink, useRoute } from 'vue-router';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { Search } from '@lucide/vue';
 import type { BlogCategory, BlogPost } from '../../contract';
 import { createBlogClient } from '../client';
+import { readingMinutes } from '../reading-time';
 import { initialBlogState } from '../ssr';
 
 const route = useRoute();
+const router = useRouter();
 const client = createBlogClient();
 const ssrState = initialBlogState(useSSRContext());
 const posts = ref<BlogPost[]>(ssrState.posts ?? []);
@@ -25,7 +28,28 @@ const mode = computed<'index' | 'category' | 'tag'>(() => {
   return 'index';
 });
 const archiveSlug = computed(() => String(route.params.slug ?? ''));
-const heading = computed(() => (mode.value === 'index' ? 'Blog' : archiveTitle.value || archiveSlug.value));
+const searchQuery = computed(() => {
+  const q = route.query.q;
+  return typeof q === 'string' ? q.trim() : '';
+});
+const searchText = ref(searchQuery.value);
+watch(searchQuery, (value) => {
+  searchText.value = value;
+});
+
+function submitSearch(): void {
+  void router.replace({
+    query: { ...route.query, q: searchText.value.trim() || undefined, page: undefined },
+  });
+}
+
+const heading = computed(() => {
+  if (mode.value === 'index' && searchQuery.value) return `Results for "${searchQuery.value}"`;
+  return mode.value === 'index' ? 'Blog' : archiveTitle.value || archiveSlug.value;
+});
+const emptyText = computed(() =>
+  mode.value === 'index' && searchQuery.value ? 'No posts match your search.' : 'No posts published yet.',
+);
 
 function dateLabel(post: BlogPost): string {
   const value = post.publishedAt ?? post.updatedAt;
@@ -43,7 +67,7 @@ async function load(): Promise<void> {
         ? await client.listByCategory(archiveSlug.value, { page, limit: LIMIT })
         : mode.value === 'tag'
           ? await client.listByTag(archiveSlug.value, { page, limit: LIMIT })
-          : await client.list({ page, limit: LIMIT, status: 'published' });
+          : await client.list({ page, limit: LIMIT, status: 'published', q: searchQuery.value || undefined });
     if (!response.success) {
       errorMessage.value = response.message;
       return;
@@ -111,6 +135,14 @@ onMounted(() => {
 
       <h1 class="blog-index-title">{{ heading }}</h1>
 
+      <form v-if="mode === 'index'" class="blog-search" role="search" @submit.prevent="submitSearch">
+        <label class="blog-search-field">
+          <Search aria-hidden="true" />
+          <input v-model="searchText" type="search" placeholder="Search posts…" aria-label="Search posts">
+        </label>
+        <button type="submit" class="blog-search-btn">Search</button>
+      </form>
+
       <nav v-if="mode === 'index' && categories.length > 0" class="blog-chips" aria-label="Categories">
         <RouterLink to="/blog" class="blog-chip blog-chip--active">All posts</RouterLink>
         <RouterLink
@@ -128,7 +160,7 @@ onMounted(() => {
 
       <p v-if="isLoading" class="blog-muted">Loading posts…</p>
       <p v-else-if="errorMessage" role="alert" class="blog-error">{{ errorMessage }}</p>
-      <p v-else-if="posts.length === 0" class="blog-muted">No posts published yet.</p>
+      <p v-else-if="posts.length === 0" class="blog-muted">{{ emptyText }}</p>
       <div v-else class="blog-index-list">
         <article v-for="post in posts" :key="post.id" class="blog-index-item">
           <RouterLink :to="`/blog/${post.slug}`" class="blog-index-link">
@@ -144,6 +176,7 @@ onMounted(() => {
           </RouterLink>
           <p class="blog-card-meta">
             <time>{{ dateLabel(post) }}</time>
+            <span>· {{ readingMinutes(post.body) }} min read</span>
             <span v-if="post.categories.length" class="blog-card-cats">
               <RouterLink
                 v-for="category in post.categories"
@@ -195,6 +228,12 @@ onMounted(() => {
 .blog-public-nav a { color: var(--nara-muted); font-size: 14px; font-weight: 600; text-decoration: none; }
 .blog-public-nav a:hover { color: var(--nara-fg); }
 .blog-index-title { margin: 36px 0 8px; font-size: 38px; font-weight: 600; letter-spacing: -0.04em; overflow-wrap: anywhere; }
+.blog-search { display: flex; gap: 8px; margin-bottom: 30px; }
+.blog-search-field { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; padding: 0 12px; border: 1px solid var(--nara-line-strong); border-radius: 999px; background: var(--nara-surface); }
+.blog-search-field svg { width: 16px; height: 16px; flex: none; color: var(--nara-faint); }
+.blog-search-field input { width: 100%; min-width: 0; border: 0; background: transparent; color: var(--nara-fg); font: inherit; font-size: 14px; padding: 10px 0; outline: none; }
+.blog-search-btn { padding: 8px 16px; border: 1px solid var(--nara-ink); border-radius: 999px; background: var(--nara-ink); color: var(--nara-ink-fg); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.blog-search-btn:hover { opacity: 0.88; }
 .blog-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .blog-chip {
   padding: 6px 13px; border: 1px solid var(--nara-line-strong); border-radius: 999px;

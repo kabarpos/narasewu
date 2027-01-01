@@ -62,7 +62,7 @@ function fromRow(row: MediaRow): MediaItem {
     caption: row.caption,
     description: row.description,
     sourceMimeType: row.source_mime_type,
-    mimeType: 'image/webp',
+    mimeType: row.mime_type,
     width: row.width,
     height: row.height,
     sizeBytes: row.size_bytes,
@@ -131,6 +131,54 @@ export function sumOwnerBytes(ownerId: string): number {
   return total;
 }
 
+export function isMediaTrashed(id: string): boolean {
+  const row = getDatabase().prepare('SELECT deleted_at FROM media_items WHERE id = ?').get(id) as
+    | { deleted_at: number | null }
+    | undefined;
+  return row !== undefined && row.deleted_at !== null;
+}
+
+export function getMediaByIdAny(id: string): MediaItem | undefined {
+  const row = getDatabase()
+    .prepare(`SELECT ${MEDIA_COLUMNS} FROM media_items WHERE id = ?`)
+    .get(id) as MediaRow | undefined;
+  return row ? fromRow(row) : undefined;
+}
+
+export function listTrashMedia(ownerId: string | null): MediaItem[] {
+  const rows = (
+    ownerId === null
+      ? getDatabase()
+          .prepare(`SELECT ${MEDIA_COLUMNS} FROM media_items WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC`)
+          .all()
+      : getDatabase()
+          .prepare(
+            `SELECT ${MEDIA_COLUMNS} FROM media_items WHERE deleted_at IS NOT NULL AND owner_id = ? ORDER BY deleted_at DESC`,
+          )
+          .all(ownerId)
+  ) as MediaRow[];
+  return rows.map(fromRow);
+}
+
+export function restoreMedia(id: string): boolean {
+  const result = getDatabase()
+    .prepare('UPDATE media_items SET deleted_at = NULL, updated_at = ? WHERE id = ? AND deleted_at IS NOT NULL')
+    .run(nowSeconds(), id);
+  return result.changes > 0;
+}
+
+export function deleteMediaPermanently(id: string): boolean {
+  const result = getDatabase().prepare('DELETE FROM media_items WHERE id = ?').run(id);
+  return result.changes > 0;
+}
+
+export function listExpiredTrash(cutoff: number): Array<{ id: string; ownerId: string }> {
+  const rows = getDatabase()
+    .prepare('SELECT id, owner_id FROM media_items WHERE deleted_at IS NOT NULL AND deleted_at < ?')
+    .all(cutoff) as Array<{ id: string; owner_id: string }>;
+  return rows.map((row) => ({ id: row.id, ownerId: row.owner_id }));
+}
+
 export function getMediaById(id: string): MediaItem | undefined {
   const row = getDatabase()
     .prepare(`SELECT ${MEDIA_COLUMNS} FROM media_items WHERE id = ?`)
@@ -142,6 +190,8 @@ export function createMedia(input: {
   id: string;
   ownerId: string;
   title: string;
+  kind: MediaItem['kind'];
+  mimeType: string;
   sourceMimeType: string;
   width: number;
   height: number;
@@ -155,12 +205,14 @@ export function createMedia(input: {
     `INSERT INTO media_items
        (id, owner_id, kind, title, alt_text, caption, description, source_mime_type, mime_type,
         width, height, size_bytes, sizes_json, focal_x, focal_y, revision, created_at, updated_at, deleted_at)
-     VALUES (?, ?, 'image', ?, '', '', '', ?, 'image/webp', ?, ?, ?, ?, NULL, NULL, 1, ?, ?, NULL)`,
+     VALUES (?, ?, ?, ?, '', '', '', ?, ?, ?, ?, ?, ?, NULL, NULL, 1, ?, ?, NULL)`,
   ).run(
     id,
     input.ownerId,
+    input.kind,
     input.title,
     input.sourceMimeType,
+    input.mimeType,
     input.width,
     input.height,
     input.sizeBytes,
@@ -211,6 +263,7 @@ export function updateMediaFile(
   id: string,
   input: {
     sourceMimeType: string;
+    mimeType: string;
     width: number;
     height: number;
     sizeBytes: number;
@@ -220,11 +273,20 @@ export function updateMediaFile(
   const changes = getDatabase()
     .prepare(
       `UPDATE media_items
-       SET source_mime_type = ?, width = ?, height = ?, size_bytes = ?, sizes_json = ?,
+       SET source_mime_type = ?, mime_type = ?, width = ?, height = ?, size_bytes = ?, sizes_json = ?,
            revision = revision + 1, updated_at = ?
        WHERE id = ? AND deleted_at IS NULL`,
     )
-    .run(input.sourceMimeType, input.width, input.height, input.sizeBytes, JSON.stringify(input.sizes), nowSeconds(), id)
+    .run(
+      input.sourceMimeType,
+      input.mimeType,
+      input.width,
+      input.height,
+      input.sizeBytes,
+      JSON.stringify(input.sizes),
+      nowSeconds(),
+      id,
+    )
     .changes;
   return changes > 0 ? getMediaById(id) : undefined;
 }

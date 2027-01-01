@@ -22,6 +22,7 @@ const EnvSchema = z.object({
   MAX_JSON_BODY_BYTES: z.coerce.number().int().positive().default(SECURITY.MAX_JSON_BODY_BYTES),
   MEDIA_MAX_UPLOAD_BYTES: z.coerce.number().int().positive().max(67_108_864).default(10 * 1024 * 1024),
   MEDIA_USER_QUOTA_BYTES: z.coerce.number().int().positive().default(512 * 1024 * 1024),
+  MEDIA_TRASH_RETENTION_DAYS: z.coerce.number().int().positive().max(3650).default(30),
   TRUST_PROXY: z.enum(['true', 'false']).default('false'),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(1).max(10).default(1),
 });

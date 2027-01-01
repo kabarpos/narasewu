@@ -8,7 +8,7 @@ import type {
 } from '../contract';
 import type { createMediaRoutes } from '..';
 import type { MediaWebCsrf } from './host';
-import type { MediaSort } from '../contract';
+import type { MediaKind, MediaSort } from '../contract';
 
 export interface MediaClient {
   list(input?: {
@@ -17,7 +17,12 @@ export interface MediaClient {
     q?: string;
     scope?: 'mine' | 'all';
     sort?: MediaSort;
+    unused?: boolean;
+    kind?: MediaKind;
   }): Promise<MediaListResponse>;
+  trash(): Promise<MediaListResponse>;
+  restore(id: string): Promise<MediaDeleteResponse>;
+  purge(id: string): Promise<MediaDeleteResponse>;
   getById(id: string): Promise<MediaItemResponse>;
   upload(file: File): Promise<MediaItemResponse>;
   replace(id: string, file: File): Promise<MediaItemResponse>;
@@ -51,7 +56,7 @@ export function createMediaClient(options: MediaClientOptions = {}): MediaClient
   const api = hc<ReturnType<typeof createMediaRoutes>>(baseUrl.replace(/\/$/, ''), { fetch: apiFetch });
 
   return {
-    list: async ({ page = 1, limit = 24, q, scope = 'mine', sort = 'newest' } = {}) =>
+    list: async ({ page = 1, limit = 24, q, scope = 'mine', sort = 'newest', unused, kind } = {}) =>
       (
         await api.index.$get({
           query: {
@@ -60,9 +65,16 @@ export function createMediaClient(options: MediaClientOptions = {}): MediaClient
             q: q?.trim() || undefined,
             scope,
             sort,
+            unused: unused ? 'true' : undefined,
+            kind,
           },
         })
       ).json() as Promise<MediaListResponse>,
+    trash: async () => (await api.trash.$get()).json() as unknown as MediaListResponse,
+    restore: async (id) =>
+      (await api[':id'].restore.$post({ param: { id } })).json() as unknown as MediaDeleteResponse,
+    purge: async (id) =>
+      (await api[':id'].permanent.$delete({ param: { id } })).json() as unknown as MediaDeleteResponse,
     // hc infers only the success shape; guard refusals share the contract error shapes.
     getById: async (id) => (await api[':id'].$get({ param: { id } })).json() as unknown as MediaItemResponse,
     upload: async (file) => (await api.index.$post({ form: { file } })).json() as unknown as MediaItemResponse,

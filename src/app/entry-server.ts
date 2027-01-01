@@ -18,7 +18,7 @@ import {
   type SeoHeadInput,
 } from './seo';
 import { env } from '../shared/config';
-import type { BlogBlock, BlogCategory, BlogPost } from '../features/blog';
+import type { BlogBlock, BlogCategory, BlogPost, BlogPublicComment } from '../features/blog';
 import type { BlogSsrState } from '../features/blog/web';
 
 /**
@@ -27,6 +27,11 @@ import type { BlogSsrState } from '../features/blog/web';
  * database connection: the server bundle owns the shared SQLite handle and
  * the in-process cache invalidation built on it.
  */
+export interface PostNavRef {
+  slug: string;
+  title: string;
+}
+
 export interface PublicRouteData {
   settings: Record<string, unknown>;
   posts?: BlogPost[];
@@ -35,12 +40,17 @@ export interface PublicRouteData {
   totalPages?: number;
   archiveTitle?: string;
   categories?: BlogCategory[];
+  related?: BlogPost[];
+  previousPost?: PostNavRef | null;
+  nextPost?: PostNavRef | null;
+  comments?: BlogPublicComment[];
 }
 
 export interface PublicRouteQuery {
   page: number;
   categorySlug?: string;
   tagSlug?: string;
+  q?: string;
 }
 
 export type PublicDataLoader = (routeName: string, slug?: string, query?: PublicRouteQuery) => PublicRouteData;
@@ -81,13 +91,18 @@ export async function renderPublicRoute(url: string, loadData: PublicDataLoader)
   const pageParam = Number(route.query.page);
   const page = Number.isInteger(pageParam) && pageParam > 0 ? pageParam : 1;
   const slugForLoader =
-    route.name === 'blog-post' || route.name === 'blog-category' || route.name === 'blog-tag'
-      ? String(route.params.slug ?? '')
+    route.name === 'blog-post' ||
+    route.name === 'blog-category' ||
+    route.name === 'blog-tag' ||
+    route.name === 'blog-author'
+      ? String(route.params.slug ?? route.params.authorId ?? '')
       : undefined;
+  const searchQuery = typeof route.query.q === 'string' && route.query.q.trim() ? route.query.q.trim() : '';
   const data = loadData(String(route.name ?? ''), slugForLoader, {
     page,
     categorySlug: route.name === 'blog-category' ? slugForLoader : undefined,
     tagSlug: route.name === 'blog-tag' ? slugForLoader : undefined,
+    q: searchQuery || undefined,
   });
   const settings = data.settings;
   const siteName = textSetting(settings, 'site.name', 'Nara');
@@ -108,6 +123,7 @@ export async function renderPublicRoute(url: string, loadData: PublicDataLoader)
       title: page > 1 ? `${siteName} Blog — Page ${page}` : `${siteName} Blog`,
       description: seoDescription,
       canonical: page > 1 ? `${baseUrl}/blog?page=${page}` : `${baseUrl}/blog`,
+      robots: searchQuery ? 'noindex' : undefined,
       lang,
       ogImage: ogImage || undefined,
       jsonLd: [
@@ -152,10 +168,45 @@ export async function renderPublicRoute(url: string, loadData: PublicDataLoader)
         ],
       };
     }
+  } else if (route.name === 'blog-author') {
+    if (!data.archiveTitle) {
+      status = 404;
+      head = {
+        title: `Page not found — ${siteName}`,
+        description: seoDescription,
+        lang,
+        robots: 'noindex',
+      };
+    } else {
+      state.posts = data.posts ?? [];
+      state.archiveTitle = data.archiveTitle;
+      state.page = data.page ?? page;
+      state.totalPages = data.totalPages ?? 1;
+      const authorBase = `${baseUrl}/authors/${slugForLoader}`;
+      head = {
+        title: `${data.archiveTitle} — ${siteName} Blog${page > 1 ? ` — Page ${page}` : ''}`,
+        description: seoDescription,
+        canonical: page > 1 ? `${authorBase}?page=${page}` : authorBase,
+        lang,
+        ogImage: ogImage || undefined,
+        jsonLd: [
+          websiteJsonLd(siteName, `${baseUrl}/`, lang),
+          breadcrumbJsonLd([
+            { name: siteName, url: `${baseUrl}/` },
+            { name: 'Blog', url: `${baseUrl}/blog` },
+            { name: data.archiveTitle, url: authorBase },
+          ]),
+        ],
+      };
+    }
   } else if (route.name === 'blog-post') {
     const post = data.post ?? undefined;
     if (post && post.status === 'published') {
       state.post = post;
+      state.related = data.related ?? [];
+      state.previousPost = data.previousPost ?? null;
+      state.nextPost = data.nextPost ?? null;
+      state.comments = data.comments ?? [];
       const faqs = post.body.filter((block): block is Extract<BlogBlock, { type: 'faq' }> => block.type === 'faq');
       const canonical = `${baseUrl}/blog/${post.slug}`;
       head = {
@@ -176,6 +227,7 @@ export async function renderPublicRoute(url: string, loadData: PublicDataLoader)
             datePublished: post.publishedAt ? new Date(post.publishedAt * 1000).toISOString() : null,
             dateModified: new Date(post.updatedAt * 1000).toISOString(),
             authorName: post.authorName,
+            authorUrl: `${baseUrl}/authors/${post.authorId}`,
           }),
           ...(faqs.length > 0 ? [faqJsonLd(faqs)] : []),
           breadcrumbJsonLd([

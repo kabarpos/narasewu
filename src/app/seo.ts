@@ -97,6 +97,7 @@ export function blogPostingJsonLd(input: {
   datePublished: string | null;
   dateModified: string;
   authorName?: string | null;
+  authorUrl?: string | null;
 }): unknown {
   return {
     '@context': 'https://schema.org',
@@ -105,7 +106,9 @@ export function blogPostingJsonLd(input: {
     description: input.description,
     mainEntityOfPage: { '@type': 'WebPage', '@id': input.canonical },
     publisher: { '@type': 'Organization', name: input.publisherName },
-    ...(input.authorName ? { author: { '@type': 'Person', name: input.authorName } } : {}),
+    ...(input.authorName
+      ? { author: { '@type': 'Person', name: input.authorName, ...(input.authorUrl ? { url: input.authorUrl } : {}) } }
+      : {}),
     inLanguage: input.inLanguage,
     ...(input.datePublished ? { datePublished: input.datePublished } : {}),
     dateModified: input.dateModified,

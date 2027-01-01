@@ -25,7 +25,9 @@ describe('application permissions', () => {
       'activity.view',
       'blog.create',
       'blog.delete',
-      'blog.edit',
+      'blog.edit-any',
+      'blog.edit-own',
+      'blog.publish',
       'blog.view',
       'media.manage-all',
       'media.upload',
@@ -50,6 +52,6 @@ describe('application permissions', () => {
            WHERE r.slug = 'admin'`,
         )
         .get(),
-    ).toEqual({ count: 19 });
+    ).toEqual({ count: 21 });
   });
 });

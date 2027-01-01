@@ -1,6 +1,13 @@
-import type { MediaAccess, MediaUsage } from '../contract';
+import type { MediaAccess, MediaUsage, MEDIA_ACTIVITY } from '../contract';
 import type { AccessRule } from '../../../shared/security/access';
+import type { ReportedActivity } from '../../../shared/security/activity';
 import type { AssetStorage } from '../../../shared/storage';
+
+/** Media always knows who acted and on which item. */
+export type MediaActivityEvent = ReportedActivity<'media', typeof MEDIA_ACTIVITY> & {
+  actorId: string;
+  targetId: string;
+};
 
 export interface MediaServerHost {
   readonly sessionCookieName: string;
@@ -17,4 +24,8 @@ export interface MediaServerHost {
   isPubliclyAttached(mediaId: string): boolean;
   /** Posts referencing this media (any status), for the library's Used-in list. */
   listUsages(mediaId: string): MediaUsage[];
+  /** Days a trashed item is kept before the startup sweep purges it. */
+  readonly trashRetentionDays: number;
+  /** Optional activity sink supplied by the application binding. */
+  recordActivity?(event: MediaActivityEvent): void;
 }

@@ -1,5 +1,6 @@
 export {
   BLOG_MODULE_DISABLED,
+  BLOG_ACTIVITY,
   BLOG_PERMISSIONS,
   BLOG_SLUG_TAKEN,
   BLOG_STALE_REVISION,
@@ -8,6 +9,8 @@ export {
 export type {
   BlogAccess,
   BlogBlock,
+  BlogAdminComment,
+  BlogPublicComment,
   BlogCategory,
   BlogCategoryCreateInput,
   BlogCategoryUpdateInput,
@@ -19,6 +22,11 @@ export type {
   BlogTag,
   BlogTagCreateInput,
   BlogTagUpdateInput,
+  BlogAutosaveInput,
+  BlogAutosaveRecord,
+  BlogRevision,
+  BlogRevisionDetail,
+  BlogRevisionRestoreInput,
 } from './contract';
 export {
   blogCategoryCreateSchema,
@@ -28,12 +36,24 @@ export {
 } from './contract';
 export { createBlogRoutes, BLOG_ROUTE_POLICIES } from './server/routes';
 export {
+  adjacentPosts,
+  clonePost,
+  countCommentsByIpSince,
+  createComment,
+  deleteComment,
+  findCommentParent,
+  listAdminComments,
+  listApprovedCommentThreads,
+  moderateComment,
   getPostBySlug,
   listCategories,
   listPosts,
   listPostsReferencingMedia,
+  listRelatedPosts,
   listTags,
+  promoteDueScheduledPosts,
   publishedPostReferencesMedia,
 } from './server/repository';
+export type { AdjacentPosts } from './server/repository';
 export type { PostMediaUsage } from './server/repository';
-export type { BlogServerHost } from './server/host';
+export type { BlogActivityEvent, BlogServerHost } from './server/host';

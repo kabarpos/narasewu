@@ -1,4 +1,4 @@
-import type { BlogCategory, BlogPost } from '../contract';
+import type { BlogCategory, BlogPost, BlogPublicComment } from '../contract';
 
 /**
  * Data the server renderer prefetched for this request. On the server it
@@ -6,6 +6,11 @@ import type { BlogCategory, BlogPost } from '../contract';
  * same object as `window.__NARA_SSR__` so hydration starts from the exact
  * server-rendered state instead of refetching.
  */
+export interface BlogPostNavRef {
+  slug: string;
+  title: string;
+}
+
 export interface BlogSsrState {
   posts?: BlogPost[];
   post?: BlogPost;
@@ -14,6 +19,10 @@ export interface BlogSsrState {
   totalPages?: number;
   archiveTitle?: string;
   categories?: BlogCategory[];
+  related?: BlogPost[];
+  previousPost?: BlogPostNavRef | null;
+  nextPost?: BlogPostNavRef | null;
+  comments?: BlogPublicComment[];
 }
 
 export function initialBlogState(context: unknown): BlogSsrState {

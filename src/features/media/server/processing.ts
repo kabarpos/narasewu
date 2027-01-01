@@ -38,6 +38,51 @@ const VARIANT_TARGETS: ReadonlyArray<readonly [DerivedVariant, number]> = [
   ['large', 1600],
 ];
 
+export type DetectedMediaKind = 'image' | 'video' | 'audio';
+
+export interface DetectedMediaFile {
+  kind: DetectedMediaKind;
+  mimeType: string;
+}
+
+const EXTENSION_BY_MIME: Record<string, string> = {
+  'image/webp': 'webp',
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/gif': 'gif',
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'audio/mpeg': 'mp3',
+  'audio/ogg': 'ogg',
+  'audio/wav': 'wav',
+};
+
+/** Storage extension for the stored mime type (images are always stored as WebP). */
+export function mediaExtensionForMime(mimeType: string): string {
+  return EXTENSION_BY_MIME[mimeType] ?? 'bin';
+}
+
+/**
+ * Sniffs the real container from magic bytes. Declared client types are
+ * never trusted: images still go through sharp decode, AV containers are
+ * stored as-is (no transcoding in this kit).
+ */
+export function sniffMediaFile(source: Buffer): DetectedMediaFile | null {
+  const ascii = (from: number, to: number): string => source.toString('ascii', from, to);
+  if (source.length > 8 && ascii(4, 8) === 'ftyp') return { kind: 'video', mimeType: 'video/mp4' };
+  if (source.length > 4 && source[0] === 0x1a && source[1] === 0x45 && source[2] === 0xdf && source[3] === 0xa3) {
+    return { kind: 'video', mimeType: 'video/webm' };
+  }
+  if (source.length > 3 && ascii(0, 3) === 'ID3') return { kind: 'audio', mimeType: 'audio/mpeg' };
+  if (source.length > 2 && source[0] === 0xff && (source[1] & 0xe0) === 0xe0) return { kind: 'audio', mimeType: 'audio/mpeg' };
+  if (source.length > 4 && ascii(0, 4) === 'OggS') return { kind: 'audio', mimeType: 'audio/ogg' };
+  if (source.length > 12 && ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WAVE') return { kind: 'audio', mimeType: 'audio/wav' };
+  for (const mimeType of MEDIA_IMAGE_MIME_TYPES) {
+    if (hasMagicBytes(source, mimeType)) return { kind: 'image', mimeType };
+  }
+  return null;
+}
+
 function hasMagicBytes(source: Buffer, mimeType: string): boolean {
   if (mimeType === 'image/jpeg') return source.length > 3 && source[0] === 0xff && source[1] === 0xd8 && source[2] === 0xff;
   if (mimeType === 'image/png') {

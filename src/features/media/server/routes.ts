@@ -3,8 +3,10 @@ import { getCookie } from 'hono/cookie';
 import { Hono, type Context } from 'hono';
 import {
   MEDIA_FILE_TOO_LARGE,
+  MEDIA_IN_USE,
   MEDIA_INVALID_FILE_TYPE,
   MEDIA_NOT_FOUND,
+  MEDIA_QUOTA_EXCEEDED,
   MEDIA_STALE_REVISION,
   mediaQuerySchema,
   mediaUpdateSchema,
@@ -17,11 +19,16 @@ import {
   type MediaVariant,
 } from '../contract';
 import type { MediaServerHost } from './host';
-import { processMediaImage, type DerivedVariant, type ProcessedMediaImage } from './processing';
+import { mediaExtensionForMime, processMediaImage, sniffMediaFile, type DerivedVariant, type ProcessedMediaImage } from './processing';
 import {
   createMedia,
+  deleteMediaPermanently,
   getMediaById,
+  getMediaByIdAny,
+  isMediaTrashed,
   listMedia,
+  listTrashMedia,
+  restoreMedia,
   softDeleteMedia,
   sumOwnerBytes,
   updateMedia,
@@ -53,8 +60,8 @@ function titleFromFilename(filename: string): string {
   return (base || 'Untitled media').slice(0, 200);
 }
 
-function variantStorageKey(ownerId: string, mediaId: string, variant: MediaVariant): string {
-  return `media/${ownerId}/${mediaId}/${variant}.webp`;
+function variantStorageKey(ownerId: string, mediaId: string, variant: MediaVariant, extension = 'webp'): string {
+  return `media/${ownerId}/${mediaId}/${variant}.${extension}`;
 }
 
 type SizeRecord = Partial<Record<DerivedVariant, { width: number; height: number; bytes: number }>>;
@@ -84,6 +91,7 @@ export function createMediaRoutes(host: MediaServerHost) {
 
   type ReadResult =
     | { ok: true; file: File; image: ProcessedMediaImage }
+    | { ok: true; file: File; av: { source: Buffer; kind: 'video' | 'audio'; mimeType: string } }
     | { ok: false; response: Response };
 
   async function readProcessedImage(context: Context, parsedBody?: Record<string, unknown>): Promise<ReadResult> {
@@ -102,6 +110,10 @@ export function createMediaRoutes(host: MediaServerHost) {
       };
     }
     const source = Buffer.from(await file.arrayBuffer());
+    const detected = sniffMediaFile(source);
+    if (detected && detected.kind !== 'image') {
+      return { ok: true, file, av: { source, kind: detected.kind, mimeType: detected.mimeType } };
+    }
     const processed = await processMediaImage(source, file.type, host.maxUploadBytes);
     if (processed.status === 'too-large') {
       return {
@@ -113,6 +125,12 @@ export function createMediaRoutes(host: MediaServerHost) {
       return { ok: false, response: invalidFile(context, 'Invalid image file', MEDIA_INVALID_FILE_TYPE, 422) };
     }
     return { ok: true, file, image: processed.image };
+  }
+
+  async function storeOriginalMedia(ownerId: string, mediaId: string, source: Buffer, mimeType: string): Promise<string> {
+    const key = variantStorageKey(ownerId, mediaId, 'original', mediaExtensionForMime(mimeType));
+    await host.assetStorage.put({ key, data: source, contentType: mimeType });
+    return key;
   }
 
   async function storeProcessedImage(ownerId: string, mediaId: string, image: ProcessedMediaImage): Promise<SizeRecord> {
@@ -145,6 +163,23 @@ export function createMediaRoutes(host: MediaServerHost) {
       if (!actor) return unauthorized(context);
       const query = context.req.valid('query');
       const scopeAll = query.scope === 'all' && host.allows(actor.id, host.access.manageAll);
+      if (query.unused === 'true') {
+        const all = listMedia({ ownerId: scopeAll ? null : actor.id, query: { ...query, page: 1, limit: 100_000 } });
+        const unused = all.items.filter((item) => host.listUsages(item.id).length === 0);
+        const start = (query.page - 1) * query.limit;
+        return context.json({
+          success: true as const,
+          message: 'OK',
+          data: {
+            items: unused.slice(start, start + query.limit),
+            total: unused.length,
+            page: query.page,
+            limit: query.limit,
+            usageBytes: sumOwnerBytes(actor.id),
+            quotaBytes: host.userQuotaBytes,
+          },
+        } satisfies MediaListSuccess);
+      }
       const result = listMedia({ ownerId: scopeAll ? null : actor.id, query });
       return context.json({
         success: true as const,
@@ -164,7 +199,45 @@ export function createMediaRoutes(host: MediaServerHost) {
       if (!actor) return unauthorized(context);
       const read = await readProcessedImage(context);
       if (!read.ok) return read.response;
+      if (sumOwnerBytes(actor.id) + read.file.size > host.userQuotaBytes) {
+        return context.json(
+          { success: false as const, message: 'Storage quota exceeded', code: MEDIA_QUOTA_EXCEEDED },
+          413,
+        );
+      }
 
+      if ('av' in read) {
+        const avMediaId = randomUUID();
+        const avKey = await storeOriginalMedia(actor.id, avMediaId, read.av.source, read.av.mimeType);
+        try {
+          const media = createMedia({
+            id: avMediaId,
+            ownerId: actor.id,
+            title: titleFromFilename(read.file.name),
+            kind: read.av.kind,
+            mimeType: read.av.mimeType,
+            sourceMimeType: read.av.mimeType,
+            width: 0,
+            height: 0,
+            sizeBytes: read.av.source.length,
+            sizes: {},
+          });
+          host.recordActivity?.({
+            action: 'media.uploaded',
+            resource: 'media',
+            actorId: actor.id,
+            targetId: media.id,
+            targetLabel: media.title,
+          });
+          return context.json(
+            { success: true as const, message: 'Media uploaded', data: { media } } satisfies MediaItemSuccess,
+            201,
+          );
+        } catch (error) {
+          await host.assetStorage.delete(avKey).catch(() => false);
+          throw error;
+        }
+      }
       const image = read.image;
       const mediaId = randomUUID();
       const sizes = await storeProcessedImage(actor.id, mediaId, image);
@@ -173,11 +246,20 @@ export function createMediaRoutes(host: MediaServerHost) {
           id: mediaId,
           ownerId: actor.id,
           title: titleFromFilename(read.file.name),
+          kind: 'image' as const,
+          mimeType: 'image/webp',
           sourceMimeType: image.sourceMimeType,
           width: image.width,
           height: image.height,
           sizeBytes: image.original.bytes,
           sizes,
+        });
+        host.recordActivity?.({
+          action: 'media.uploaded',
+          resource: 'media',
+          actorId: actor.id,
+          targetId: media.id,
+          targetLabel: media.title,
         });
         return context.json(
           { success: true as const, message: 'Media uploaded', data: { media } } satisfies MediaItemSuccess,
@@ -213,6 +295,43 @@ export function createMediaRoutes(host: MediaServerHost) {
 
       const read = await readProcessedImage(context, parsed as Record<string, unknown>);
       if (!read.ok) return read.response;
+      if ('av' in read) {
+        if (existing.kind !== read.av.kind) {
+          return invalidFile(context, 'Replacement file must keep the same media kind', MEDIA_INVALID_FILE_TYPE, 422);
+        }
+        const newKey = await storeOriginalMedia(existing.ownerId, existing.id, read.av.source, read.av.mimeType);
+        const staleKeys = ['webp', 'mp4', 'webm', 'mp3', 'ogg', 'wav', 'jpg', 'png', 'gif']
+          .map((extension) => `media/${existing.ownerId}/${existing.id}/original.${extension}`)
+          .filter((key) => key !== newKey);
+        staleKeys.push(
+          ...(['thumb', 'medium', 'large'] as const).map((variant) => variantStorageKey(existing.ownerId, existing.id, variant)),
+        );
+        await Promise.allSettled(staleKeys.map((key) => host.assetStorage.delete(key)));
+        const media = updateMediaFile(existing.id, {
+          sourceMimeType: read.av.mimeType,
+          mimeType: read.av.mimeType,
+          width: 0,
+          height: 0,
+          sizeBytes: read.av.source.length,
+          sizes: {},
+        });
+        if (!media) return notFound(context);
+        host.recordActivity?.({
+          action: 'media.replaced',
+          resource: 'media',
+          actorId: actor.id,
+          targetId: media.id,
+          targetLabel: media.title,
+        });
+        return context.json({
+          success: true as const,
+          message: 'Media replaced',
+          data: { media },
+        } satisfies MediaItemSuccess);
+      }
+      if (existing.kind !== 'image') {
+        return invalidFile(context, 'Replacement file must keep the same media kind', MEDIA_INVALID_FILE_TYPE, 422);
+      }
       const image = read.image;
       const sizes = await storeProcessedImage(existing.ownerId, existing.id, image);
       for (const variant of ['thumb', 'medium', 'large'] as const) {
@@ -222,12 +341,20 @@ export function createMediaRoutes(host: MediaServerHost) {
       }
       const media = updateMediaFile(existing.id, {
         sourceMimeType: image.sourceMimeType,
+        mimeType: 'image/webp',
         width: image.width,
         height: image.height,
         sizeBytes: image.original.bytes,
         sizes,
       });
       if (!media) return notFound(context);
+      host.recordActivity?.({
+        action: 'media.replaced',
+        resource: 'media',
+        actorId: actor.id,
+        targetId: media.id,
+        targetLabel: media.title,
+      });
       return context.json({
         success: true as const,
         message: 'Media replaced',
@@ -236,25 +363,69 @@ export function createMediaRoutes(host: MediaServerHost) {
     })
     .get('/:id/:variant', publicRoute, async (context) => {
       const variant = mediaVariantSchema.safeParse(context.req.param('variant'));
-      const media = getMediaById(context.req.param('id'));
+      const media = getMediaByIdAny(context.req.param('id'));
       if (!variant.success || !media) return notFound(context);
 
-      const publiclyAttached = host.isPubliclyAttached(media.id);
+      // Trashed files stay previewable by their owner (trash thumbnails) but
+      // never public, even if a published post once referenced them.
+      const trashed = isMediaTrashed(media.id);
+      const publiclyAttached = !trashed && host.isPubliclyAttached(media.id);
       if (!publiclyAttached) {
         const actor = actorFrom(context);
         if (!actor || !canManage(actor.id, media)) return notFound(context);
       }
 
       const storedVariant = variant.data !== 'original' && media.sizes[variant.data] ? variant.data : 'original';
-      const stored = await host.assetStorage.get(variantStorageKey(media.ownerId, media.id, storedVariant));
+      const storedKey =
+        storedVariant === 'original'
+          ? variantStorageKey(media.ownerId, media.id, 'original', mediaExtensionForMime(media.mimeType))
+          : variantStorageKey(media.ownerId, media.id, storedVariant);
+      const stored = await host.assetStorage.get(storedKey);
       if (!stored) return notFound(context);
       return new Response(Buffer.from(stored.data), {
         headers: {
-          'Content-Type': 'image/webp',
+          'Content-Type': media.mimeType,
           'Cache-Control': publiclyAttached ? 'public, max-age=3600' : 'private, no-store',
           'Content-Length': String(stored.size),
         },
       });
+    })
+    .get('/trash', guard.allow(host.access.view), (context) => {
+      const actor = actorFrom(context);
+      if (!actor) return unauthorized(context);
+      const scopeAll = host.allows(actor.id, host.access.manageAll);
+      const items = listTrashMedia(scopeAll ? null : actor.id);
+      return context.json({
+        success: true as const,
+        message: 'OK',
+        data: {
+          items,
+          total: items.length,
+          page: 1,
+          limit: Math.max(1, items.length),
+          usageBytes: sumOwnerBytes(actor.id),
+          quotaBytes: host.userQuotaBytes,
+        },
+      } satisfies MediaListSuccess);
+    })
+    .post('/:id/restore', guard.allow(host.access.upload), (context) => {
+      const actor = actorFrom(context);
+      if (!actor) return unauthorized(context);
+      const media = getMediaByIdAny(context.req.param('id'));
+      if (!media || !canManage(actor.id, media)) return notFound(context);
+      if (!restoreMedia(media.id)) return notFound(context);
+      host.recordActivity?.({
+        action: 'media.restored',
+        resource: 'media',
+        actorId: actor.id,
+        targetId: media.id,
+        targetLabel: media.title,
+      });
+      return context.json({
+        success: true as const,
+        message: 'Media restored',
+        data: { id: media.id },
+      } satisfies MediaDeletedSuccess);
     })
     .get('/:id', guard.allow(host.access.view), (context) => {
       const actor = actorFrom(context);
@@ -296,10 +467,63 @@ export function createMediaRoutes(host: MediaServerHost) {
       if (!actor) return unauthorized(context);
       const media = getMediaById(context.req.param('id'));
       if (!media || !canManage(actor.id, media)) return notFound(context);
+      if (host.listUsages(media.id).length > 0) {
+        return context.json(
+          { success: false as const, message: 'Media is used by existing posts', code: MEDIA_IN_USE },
+          409,
+        );
+      }
       softDeleteMedia(media.id);
+      host.recordActivity?.({
+        action: 'media.deleted',
+        resource: 'media',
+        actorId: actor.id,
+        targetId: media.id,
+        targetLabel: media.title,
+      });
       return context.json({
         success: true as const,
         message: 'Media deleted',
+        data: { id: media.id },
+      } satisfies MediaDeletedSuccess);
+    })
+    .delete('/:id/permanent', guard.allow(host.access.upload), async (context) => {
+      const actor = actorFrom(context);
+      if (!actor) return unauthorized(context);
+      const media = getMediaByIdAny(context.req.param('id'));
+      if (!media || !canManage(actor.id, media)) return notFound(context);
+      if (!isMediaTrashed(media.id)) {
+        return context.json(
+          { success: false as const, message: 'Move media to trash before permanent deletion', code: 'VALIDATION_ERROR' },
+          409,
+        );
+      }
+      if (host.listUsages(media.id).length > 0) {
+        return context.json(
+          { success: false as const, message: 'Media is used by existing posts', code: MEDIA_IN_USE },
+          409,
+        );
+      }
+      const keys = new Set<string>([
+        variantStorageKey(media.ownerId, media.id, 'original'),
+        ...['mp4', 'webm', 'mp3', 'ogg', 'wav'].map((extension) => `media/${media.ownerId}/${media.id}/original.${extension}`),
+        ...Object.keys(media.sizes).map((variant) => variantStorageKey(media.ownerId, media.id, variant as MediaVariant)),
+        ...(['thumb', 'medium', 'large'] as MediaVariant[]).map((variant) =>
+          variantStorageKey(media.ownerId, media.id, variant),
+        ),
+      ]);
+      await Promise.allSettled([...keys].map((key) => host.assetStorage.delete(key)));
+      deleteMediaPermanently(media.id);
+      host.recordActivity?.({
+        action: 'media.purged',
+        resource: 'media',
+        actorId: actor.id,
+        targetId: media.id,
+        targetLabel: media.title,
+      });
+      return context.json({
+        success: true as const,
+        message: 'Media deleted permanently',
         data: { id: media.id },
       } satisfies MediaDeletedSuccess);
     });

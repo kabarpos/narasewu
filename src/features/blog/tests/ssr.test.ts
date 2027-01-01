@@ -12,6 +12,8 @@ const post: BlogPost = {
     { type: 'heading', text: 'Section One' },
     { type: 'list', items: ['Alpha', 'Beta'] },
     { type: 'faq', question: 'What is SSR?', answer: 'Server-rendered HTML.' },
+    { type: 'heading', text: 'Section Two' },
+    { type: 'embed', url: 'https://www.youtube.com/watch?v=abc123XYZ', title: 'Demo video' },
   ],
   status: 'published',
   seoTitle: null,
@@ -28,6 +30,13 @@ const post: BlogPost = {
   publishedAt: 1_700_000_000,
   createdAt: 1_700_000_000,
   updatedAt: 1_700_000_000,
+};
+
+const relatedPost: BlogPost = {
+  ...post,
+  id: 'post-2',
+  slug: 'related-ssr',
+  title: 'Related SSR Post',
 };
 
 const settings: Record<string, unknown> = {
@@ -47,7 +56,32 @@ const loadData: PublicDataLoader = (routeName, slug, query) => {
       ? { settings, posts: [post], page: query?.page ?? 1, totalPages: 1, archiveTitle: 'Tech' }
       : { settings, posts: [], page: query?.page ?? 1, totalPages: 1 };
   }
-  if (routeName === 'blog-post') return { settings, post: slug === post.slug ? post : null };
+  if (routeName === 'blog-author') {
+    return slug === 'author-1'
+      ? { settings, posts: [post], page: query?.page ?? 1, totalPages: 1, archiveTitle: 'Jane Doe' }
+      : { settings, posts: [], page: query?.page ?? 1, totalPages: 1 };
+  }
+  if (routeName === 'blog-post') {
+    return slug === post.slug
+      ? {
+          settings,
+          post,
+          related: [relatedPost],
+          comments: [
+            {
+              id: 'comment-1',
+              parentId: null,
+              authorName: 'Reader One',
+              body: 'SSR comment body',
+              createdAt: 1_700_000_100,
+              replies: [],
+            },
+          ],
+          previousPost: null,
+          nextPost: { slug: relatedPost.slug, title: relatedPost.title },
+        }
+      : { settings, post: null };
+  }
   return { settings };
 };
 
@@ -113,6 +147,36 @@ describe('public SSR rendering', () => {
     expect(pageTwo.head).toContain('/blog?page=2');
     expect(pageTwo.head).toContain('Page 2');
     expect(pageTwo.state.page).toBe(2);
+  });
+
+  it('renders table of contents, related posts, share links, and author schema on a post', async () => {
+    const rendered = await renderPublicRoute('/blog/hello-ssr', loadData);
+    expect(rendered.status).toBe(200);
+    expect(rendered.html).toContain('Table of contents');
+    expect(rendered.html).toContain('id="section-one-0"');
+    expect(rendered.html).toContain('Related posts');
+    expect(rendered.html).toContain('Related SSR Post');
+    expect(rendered.html).toContain('Newer post');
+    expect(rendered.html).toContain('WhatsApp');
+    expect(rendered.html).toContain('youtube-nocookie.com/embed/abc123XYZ');
+    expect(rendered.html).toContain('SSR comment body');
+    expect(rendered.html).toContain('Leave a comment');
+    expect(rendered.html).toContain('/authors/author-1');
+    expect(rendered.head).toContain('/authors/author-1');
+    expect(rendered.state.related?.[0]?.slug).toBe('related-ssr');
+    expect(rendered.state.nextPost?.slug).toBe('related-ssr');
+  });
+
+  it('renders an author archive and answers 404 for unknown authors', async () => {
+    const rendered = await renderPublicRoute('/authors/author-1', loadData);
+    expect(rendered.status).toBe(200);
+    expect(rendered.head).toContain('<title>Jane Doe —');
+    expect(rendered.head).toContain('/authors/author-1');
+    expect(rendered.html).toContain('Hello SSR');
+    expect(rendered.state.archiveTitle).toBe('Jane Doe');
+
+    const missing = await renderPublicRoute('/authors/nobody', loadData);
+    expect(missing.status).toBe(404);
   });
 
   it('leaves authenticated routes to the SPA bundle', async () => {

@@ -31,7 +31,7 @@ async function load(): Promise<void> {
   isLoading.value = true;
   errorMessage.value = '';
   try {
-    const response = await client.list({ page: 1, limit: 48, q: searchText.value || undefined, scope: 'mine' });
+    const response = await client.list({ page: 1, limit: 48, q: searchText.value || undefined, scope: 'mine', kind: 'image' });
     if (!response.success) {
       errorMessage.value = response.message;
       return;
